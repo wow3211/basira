@@ -1,0 +1,5 @@
+# Only needed when running against real PostgreSQL (e.g. via Docker Compose).
+# Not required for local dev, which defaults to SQLite - see .env.example.
+# Kept separate from requirements.txt so a plain `pip install -r requirements.txt`
+# never needs PostgreSQL build tools on the developer's machine.
+psycopg2-binary==2.9.10
