@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,7 +18,14 @@ class Settings(BaseSettings):
     alpha_vantage_api_key: str = ""
     yahoo_finance_api_key: str = ""
 
+    # Comma-separated list in .env, e.g. FRONTEND_ORIGINS=http://localhost:5173,https://basira.example.com
+    frontend_origins_raw: str = Field(default="http://localhost:5173", alias="FRONTEND_ORIGINS")
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def frontend_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.frontend_origins_raw.split(",") if origin.strip()]
 
 
 settings = Settings()
