@@ -3,101 +3,32 @@ import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
 import { useLang } from "../i18n/LanguageContext";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } },
-};
+const fadeUp={hidden:{opacity:0,y:24},show:{opacity:1,y:0,transition:{duration:.72,ease:[.16,1,.3,1]}}};
+const stagger={hidden:{},show:{transition:{staggerChildren:.11,delayChildren:.12}}};
+const featureIcons=[
+<svg key="1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 19V9m5 10V5m5 14v-7m5 7V3"/></svg>,
+<svg key="2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 12h4l2-5 4 10 2-5h6"/><circle cx="12" cy="12" r="9"/></svg>,
+<svg key="3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 3a7 7 0 0 0-4 12.7V21l4-2 4 2v-5.3A7 7 0 0 0 12 3Z"/><path d="m9.5 11 1.6 1.6 3.4-3.6"/></svg>];
 
-const stagger = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.12, delayChildren: 0.2 } },
-};
-
-const FEATURES = [1, 2, 3];
-
-export default function Landing() {
-  const { t } = useLang();
-  return (
-    <div className="overflow-hidden">
-      {/* Hero */}
-      <section className="relative max-w-5xl mx-auto px-6 pt-24 pb-20 text-center">
-        <motion.div initial="hidden" animate="show" variants={stagger} className="flex flex-col items-center gap-8">
-          <motion.div variants={fadeUp}>
-            <Logo size="xl" />
-          </motion.div>
-
-          <motion.p
-            variants={fadeUp}
-            className="text-sm md:text-base font-bold tracking-wide text-basira-cream/80 uppercase"
-          >
-            {t("landingSlogan")}
-          </motion.p>
-
-          <motion.h1 variants={fadeUp} className="text-4xl md:text-6xl font-black leading-tight max-w-3xl">
-            {t("landingHeroA")} <span className="text-basira-cream">{t("landingHeroB")}</span>
-          </motion.h1>
-
-          <motion.p variants={fadeUp} className="text-lg md:text-xl text-basira-cream-dim max-w-2xl">
-            {t("landingSub")}
-          </motion.p>
-
-          <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-center gap-4 pt-2">
-            <Link
-              to="/register"
-              className="px-8 py-3.5 rounded-xl bg-basira-cream text-basira-navy font-bold text-lg hover:opacity-90 transition-opacity shadow-lg shadow-black/20"
-            >
-              {t("landingCtaStart")}
-            </Link>
-            <Link
-              to="/login"
-              className="px-8 py-3.5 rounded-xl border border-basira-cream/30 hover:bg-basira-cream/10 transition-colors text-lg"
-            >
-              {t("landingCtaLogin")}
-            </Link>
-          </motion.div>
-        </motion.div>
-
-        {/* soft ambient glow behind the hero, purely decorative */}
-        <motion.div
-          className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full bg-basira-cream/10 blur-[120px]"
-          animate={{ opacity: [0.4, 0.7, 0.4] }}
-          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-        />
-      </section>
-
-      {/* Problem framing */}
-      <section className="max-w-4xl mx-auto px-6 py-14 text-center">
-        <motion.p
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true, margin: "-80px" }}
-          transition={{ duration: 0.8 }}
-          className="text-basira-cream-dim text-lg leading-relaxed"
-        >
-          {t("landingProblem")}
-        </motion.p>
-      </section>
-
-      {/* Features */}
-      <section className="max-w-6xl mx-auto px-6 py-16 grid md:grid-cols-3 gap-6">
-        {FEATURES.map((n, i) => (
-          <motion.div
-            key={n}
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.6, delay: i * 0.1 }}
-            className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8 hover:border-basira-cream/30 transition-colors"
-          >
-            <h3 className="text-xl font-bold mb-3">{t(`landingFeature${n}Title`)}</h3>
-            <p className="text-basira-cream-dim leading-relaxed">{t(`landingFeature${n}Body`)}</p>
-          </motion.div>
-        ))}
-      </section>
-
-      <footer className="text-center py-10 text-sm text-basira-cream-dim/70 border-t border-basira-cream/10">
-        {t("landingFooter")}
-      </footer>
-    </div>
-  );
-}
+export default function Landing(){const {t}=useLang();return <div className="overflow-hidden">
+<section className="relative min-h-[calc(100vh-72px)] flex items-center"><div className="absolute inset-0 basira-grid pointer-events-none"/><div className="absolute -top-24 right-[8%] w-80 h-80 rounded-full bg-basira-cream/10 blur-[110px] pointer-events-none"/>
+<div className="relative max-w-7xl mx-auto px-6 py-16 lg:py-24 grid lg:grid-cols-[1.08fr_.92fr] gap-14 items-center w-full">
+<motion.div initial="hidden" animate="show" variants={stagger} className="text-center lg:text-start">
+<motion.div variants={fadeUp} className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-basira-cream/15 bg-basira-cream/5 text-xs sm:text-sm font-bold tracking-wide mb-7"><span className="w-2 h-2 rounded-full bg-basira-cream animate-pulse"/>{t("landingEyebrow")}</motion.div>
+<motion.p variants={fadeUp} className="text-xs sm:text-sm uppercase tracking-[.22em] text-basira-cream-dim font-bold mb-4" dir="ltr">The Truth Behind the Stock Market</motion.p>
+<motion.h1 variants={fadeUp} className="text-4xl sm:text-5xl lg:text-7xl font-black leading-[1.08] tracking-tight max-w-4xl">{t("landingHeroA")}<span className="block text-basira-cream/75 mt-2">{t("landingHeroB")}</span></motion.h1>
+<motion.p variants={fadeUp} className="mt-7 text-lg lg:text-xl text-basira-cream-dim leading-8 max-w-2xl mx-auto lg:mx-0">{t("landingSub")}</motion.p>
+<motion.div variants={fadeUp} className="flex flex-wrap justify-center lg:justify-start gap-3 mt-9"><Link to="/register" className="px-7 py-3.5 rounded-xl bg-basira-cream text-basira-navy font-black shadow-basira hover:-translate-y-1">{t("landingCtaStart")}</Link><Link to="/login" className="px-7 py-3.5 rounded-xl border border-basira-cream/20 bg-basira-cream/5 font-bold hover:bg-basira-cream/10 hover:-translate-y-1">{t("landingCtaLogin")}</Link></motion.div>
+<motion.div variants={fadeUp} className="mt-9 flex flex-wrap justify-center lg:justify-start gap-x-6 gap-y-2 text-sm text-basira-cream-dim"><span>✓ {t("landingProof1")}</span><span>✓ {t("landingProof2")}</span><span>✓ {t("landingProof3")}</span></motion.div>
+</motion.div>
+<motion.div initial={{opacity:0,scale:.96,y:28}} animate={{opacity:1,scale:1,y:0}} transition={{duration:.85,delay:.2,ease:[.16,1,.3,1]}} className="relative max-w-xl mx-auto w-full"><div className="absolute inset-8 bg-basira-cream/10 blur-[70px] rounded-full"/><div className="relative rounded-[28px] basira-glass shadow-basira p-5 sm:p-7 overflow-hidden">
+<div className="flex items-center justify-between gap-4 border-b border-basira-cream/10 pb-5"><div className="flex items-center gap-3"><Logo size="sm" animated={false} className="!h-12"/><div><p className="font-black text-lg">Basira Insight</p><p className="text-xs text-basira-cream-dim">{t("landingMockSub")}</p></div></div><span className="px-3 py-1.5 rounded-full bg-basira-cream/10 text-xs font-bold">XAI</span></div>
+<div className="pt-6"><div className="flex justify-between items-end gap-4"><div><p className="text-xs text-basira-cream-dim uppercase tracking-widest">AAPL</p><p className="text-2xl font-black mt-1">Apple Inc.</p></div><div className="text-end" dir="ltr"><p className="text-3xl font-black">$228.72</p><p className="text-sm text-emerald-400 font-bold">+0.93%</p></div></div>
+<svg viewBox="0 0 520 170" className="w-full mt-6 overflow-visible"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".22"/><stop offset="100%" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs><path d="M8 138 C55 118,71 120,104 93 S158 101,190 78 S242 87,280 59 S337 70,371 45 S430 55,512 25 L512 165 L8 165 Z" fill="url(#area)" className="text-basira-cream"/><path d="M8 138 C55 118,71 120,104 93 S158 101,190 78 S242 87,280 59 S337 70,371 45 S430 55,512 25" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" className="text-basira-cream"/></svg>
+<div className="grid grid-cols-3 gap-3 mt-3">{[["landingMockRisk","landingMockRiskValue"],["landingMockNews","landingMockNewsValue"],["landingMockEvidence","landingMockEvidenceValue"]].map(([a,b])=><div key={a} className="rounded-2xl bg-basira-cream/5 border border-basira-cream/10 p-4"><p className="text-xs text-basira-cream-dim">{t(a)}</p><p className="font-black mt-1">{t(b)}</p></div>)}</div>
+<div className="mt-4 rounded-2xl border border-basira-cream/10 bg-basira-cream/5 p-4"><p className="text-xs uppercase tracking-widest text-basira-cream-dim mb-2">{t("landingMockWhy")}</p><p className="text-sm leading-6">{t("landingMockWhyText")}</p></div></div></div></motion.div>
+</div></section>
+<section className="max-w-7xl mx-auto px-6 py-20"><div className="max-w-3xl mb-10"><p className="text-xs uppercase tracking-[.2em] text-basira-cream-dim font-bold mb-3">{t("landingSectionLabel")}</p><h2 className="text-3xl sm:text-4xl font-black">{t("landingSectionTitle")}</h2><p className="text-basira-cream-dim mt-4 text-lg leading-8">{t("landingProblem")}</p></div><div className="grid md:grid-cols-3 gap-5">{[1,2,3].map((n,i)=><motion.div key={n} initial={{opacity:0,y:28}} whileInView={{opacity:1,y:0}} viewport={{once:true,margin:"-70px"}} transition={{duration:.6,delay:i*.08}} className="basira-card-hover rounded-3xl border border-basira-cream/10 bg-basira-navy-light p-7"><div className="w-11 h-11 rounded-2xl bg-basira-cream/10 grid place-items-center mb-6 [&>svg]:w-5 [&>svg]:h-5">{featureIcons[i]}</div><h3 className="text-xl font-black mb-3">{t(`landingFeature${n}Title`)}</h3><p className="text-basira-cream-dim leading-7">{t(`landingFeature${n}Body`)}</p></motion.div>)}</div></section>
+<section className="max-w-7xl mx-auto px-6 pb-20"><div className="rounded-[30px] border border-basira-cream/10 bg-basira-navy-light p-8 sm:p-12 flex flex-col lg:flex-row items-center justify-between gap-8 shadow-basira-soft"><div><p className="text-xs uppercase tracking-[.2em] text-basira-cream-dim font-bold mb-3">{t("landingClosingLabel")}</p><h2 className="text-3xl sm:text-4xl font-black">{t("landingClosingTitle")}</h2><p className="text-basira-cream-dim mt-3 max-w-2xl leading-7">{t("landingClosingBody")}</p></div><Link to="/register" className="shrink-0 px-7 py-3.5 rounded-xl bg-basira-cream text-basira-navy font-black hover:-translate-y-1">{t("landingCtaStart")}</Link></div></section>
+<footer className="border-t border-basira-cream/10"><div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-basira-cream-dim"><span>{t("landingFooter")}</span><span dir="ltr" className="uppercase tracking-[.15em] text-xs">The Truth Behind the Stock Market</span></div></footer>
+</div>}

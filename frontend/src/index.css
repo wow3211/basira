@@ -1,16 +1,46 @@
-@import url("https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=Noto+Kufi+Arabic:wght@400;600;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;600;700;800;900&family=Noto+Kufi+Arabic:wght@400;600;800&display=swap");
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-html {
-  scroll-behavior: smooth;
+:root, html[data-theme="dark"] {
+  --basira-navy: 33 40 66;
+  --basira-navy-light: 43 52 84;
+  --basira-cream: 231 216 197;
+  --basira-cream-dim: 184 172 155;
+  --basira-ink: 26 32 54;
+  --page-glow: rgba(231,216,197,.10);
+  --glass: rgba(43,52,84,.72);
+  --hairline: rgba(231,216,197,.12);
 }
-
-body {
-  font-family: "Tajawal", "Noto Kufi Arabic", sans-serif;
-  background-color: #212842; /* basira-navy, matches logo background */
-  color: #e7d8c5; /* basira-cream */
-  /* direction comes from <html dir>, switched by the language toggle (Arabic = rtl, English = ltr) */
+html[data-theme="light"] {
+  --basira-navy: 248 244 237;
+  --basira-navy-light: 255 252 247;
+  --basira-cream: 33 40 66;
+  --basira-cream-dim: 91 91 104;
+  --basira-ink: 231 216 197;
+  --page-glow: rgba(33,40,66,.07);
+  --glass: rgba(255,252,247,.86);
+  --hairline: rgba(33,40,66,.10);
 }
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:rgb(var(--basira-navy))}
+body{
+  margin:0;min-width:320px;
+  font-family:"Tajawal","Noto Kufi Arabic",sans-serif;
+  background:radial-gradient(circle at 12% 12%,var(--page-glow),transparent 30%),radial-gradient(circle at 86% 18%,var(--page-glow),transparent 26%),rgb(var(--basira-navy));
+  color:rgb(var(--basira-cream));
+  transition:background-color .35s ease,color .35s ease;
+}
+::selection{background:rgba(231,216,197,.25)}
+button,a,input,select{-webkit-tap-highlight-color:transparent}
+button,a{transition:transform .22s ease,background-color .22s ease,border-color .22s ease,color .22s ease,opacity .22s ease,box-shadow .22s ease}
+button:active,a:active{transform:scale(.98)}
+input,select{transition:border-color .22s ease,box-shadow .22s ease,background-color .22s ease}
+input:focus,select:focus{box-shadow:0 0 0 4px rgba(231,216,197,.08)}
+.basira-grid{background-image:linear-gradient(var(--hairline) 1px,transparent 1px),linear-gradient(90deg,var(--hairline) 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,rgba(0,0,0,.55),transparent 88%)}
+.basira-glass{background:var(--glass);backdrop-filter:blur(18px);border:1px solid var(--hairline)}
+.basira-card-hover:hover{transform:translateY(-5px);box-shadow:0 22px 60px rgba(12,18,35,.16);border-color:rgba(231,216,197,.28)}
+html[data-theme="light"] .basira-card-hover:hover{border-color:rgba(33,40,66,.18)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

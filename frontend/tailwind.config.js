@@ -4,21 +4,20 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Extracted directly from the Basira logo (navy background, cream ink).
-        // Keeping these as the single source of truth for brand color means
-        // every screen automatically matches the logo instead of drifting.
         basira: {
-          navy: "#212842",      // primary background / dark surfaces
-          "navy-light": "#2b3454", // slightly raised cards/panels on navy
-          cream: "#E7D8C5",     // primary text-on-navy, icon strokes, accents
-          "cream-dim": "#B8AC9B", // secondary/muted text on navy
-          ink: "#1A2036",       // deepest shade, for depth/shadows
+          navy: "rgb(var(--basira-navy) / <alpha-value>)",
+          "navy-light": "rgb(var(--basira-navy-light) / <alpha-value>)",
+          cream: "rgb(var(--basira-cream) / <alpha-value>)",
+          "cream-dim": "rgb(var(--basira-cream-dim) / <alpha-value>)",
+          ink: "rgb(var(--basira-ink) / <alpha-value>)",
         },
       },
-      fontFamily: {
-        arabic: ["'Noto Kufi Arabic'", "Tahoma", "sans-serif"],
+      boxShadow: {
+        basira: "0 24px 70px rgba(12, 18, 35, 0.22)",
+        "basira-soft": "0 12px 36px rgba(12, 18, 35, 0.12)",
       },
+      fontFamily: { arabic: ["'Noto Kufi Arabic'", "Tahoma", "sans-serif"] },
     },
   },
   plugins: [],
-}
+};
