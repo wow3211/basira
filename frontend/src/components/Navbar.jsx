@@ -20,6 +20,9 @@ export default function Navbar() {
               <Link to="/dashboard" className="hover:text-white transition-colors">
                 لوحتي
               </Link>
+              <Link to="/watchlist" className="hover:text-white transition-colors">
+                قائمة المتابعة
+              </Link>
               {isAdmin && (
                 <Link to="/admin" className="hover:text-white transition-colors">
                   لوحة الإدارة

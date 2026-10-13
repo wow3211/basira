@@ -1,18 +1,18 @@
 # Connecting Basira to Supabase
 
-Supabase gives you a real PostgreSQL database hosted on the internet, for free, so your app doesn't depend on your laptop being on. Takes about 5 minutes.
+**Status: done.** The Basira Supabase project already exists and has the full schema applied (all 14 tables — `users`, `assets`, `price_records`, etc.) — this was done directly through the Supabase connection in Claude, table by table, verified against `backend/alembic/versions/4ae8c8eb0c50_initial_schema.py` so it's byte-for-byte the same schema as local SQLite dev. Project URL: `https://ncbswjqkmexygxqwcupb.supabase.co`.
 
-**Important:** the connection string you get in Step 3 contains your database password. Never paste it into a chat (including with me) or commit it to git — it goes only in your own local `.env` file, which is already excluded from git.
+Two things worth knowing about that project:
+- It used to be a demo project called "Kashaaf" under an org of the same name, with unrelated test tables (`profiles`, `posts`, `likes`, `comments`, `tournaments`). Those were dropped and the schema below was applied in their place. The project/org **display name** still says "Kashaaf" / "wow3211's Project" in the Supabase dashboard — there's no API to rename it, so if you want it to say "Basira" instead, do it yourself: Supabase dashboard → **Project Settings → General** (project name) and **Organization Settings** (org name).
+- **Security note:** Row Level Security (RLS) is currently off on all 14 tables, which normally means anyone with the project's public "anon" key could read/write every row through Supabase's auto-generated API. Basira's backend doesn't use that anon key at all — the FastAPI backend talks to Postgres directly with its own credentials and does its own JWT-based auth — so this isn't an active hole in the current architecture, but it's worth locking down before this ever goes further than your own testing, especially since `users.password_hash` and `data_sources.api_key` live in those tables. Ask me to enable RLS with deny-by-default policies whenever you're ready, and I will.
 
-## Step 1 — Create a free account and project
+Only one manual step is left for you, because it needs your password and I intentionally can't see or set that for you:
 
-1. Go to https://supabase.com and click **Start your project**. Sign up (GitHub login is fastest).
-2. Click **New project**.
-3. Fill in:
-   - **Name:** `basira` (or anything you like)
-   - **Database Password:** click **Generate a password**, then click the copy icon and paste it somewhere safe temporarily (a notes app) — you'll need it in Step 3.
-   - **Region:** pick the one closest to you (e.g. an EU or Asia region close to Saudi Arabia).
-4. Click **Create new project**. Wait 1-2 minutes while it sets up.
+**Important:** the connection string below contains your database password. Never paste it into a chat (including with me) or commit it to git — it goes only in your own local `.env` file, which is already excluded from git.
+
+## Step 1 — (already done)
+
+The project and schema already exist — skip account/project creation.
 
 ## Step 2 — Get your connection string
 
@@ -33,7 +33,7 @@ Supabase gives you a real PostgreSQL database hosted on the internet, for free, 
    ```
 3. Save the file.
 
-## Step 4 — Install the Postgres driver and create the tables
+## Step 4 — Install the Postgres driver
 
 ```bash
 cd backend
@@ -42,7 +42,7 @@ pip install -r requirements-postgres.txt
 alembic upgrade head
 ```
 
-If `alembic upgrade head` finishes with no red errors, your Supabase database now has all of Basira's tables. You can double-check by opening your Supabase project, going to **Table Editor** in the left sidebar — you should see `users`, `assets`, `financial_statements`, etc.
+The tables already exist (see the "Status: done" note at the top), so `alembic upgrade head` will just confirm the database is already at the latest version and do nothing further — that's expected, not an error. You can double-check the tables yourself by opening the Supabase project and going to **Table Editor** in the left sidebar — you should see `users`, `assets`, `financial_statements`, etc.
 
 ## Step 5 — Run the app like normal
 

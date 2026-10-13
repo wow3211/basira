@@ -8,16 +8,22 @@ from app.database import get_db
 from app.models.data_source import DataSource
 from app.models.user import User
 from app.schemas.data_source import DataSourceCreate, DataSourceOut
+from app.services import alpha_vantage_client as av
 
 router = APIRouter(prefix="/api/admin/data-sources", tags=["admin-data-sources"])
 
 
 def _validate_key(provider_name: str, api_key: str) -> bool:
-    """Stub validation for now - just checks the key isn't blank. Replace with
-    a real call to the provider (e.g. a lightweight Alpha Vantage ping) once
-    the external data clients are built in Phase 3.3 of the implementation
-    plan; the endpoint below is already wired for that swap."""
-    return bool(api_key and api_key.strip())
+    """Real validation for Alpha Vantage (a lightweight OVERVIEW ping) now
+    that the client from Phase 3.3 exists; other providers (e.g. a future
+    Yahoo Finance integration) still fall back to the blank-check stub until
+    their own client is built."""
+    if not (api_key and api_key.strip()):
+        return False
+    normalized = provider_name.lower().replace(" ", "").replace("-", "").replace("_", "")
+    if normalized == "alphavantage":
+        return av.ping(api_key)
+    return True
 
 
 @router.post("", response_model=DataSourceOut, status_code=status.HTTP_201_CREATED)

@@ -1,5 +1,7 @@
 from sqlalchemy import create_engine, text
 
+from app.api.routes import data_sources as data_sources_routes
+
 
 def _promote_to_admin(email: str):
     engine = create_engine("sqlite:///./test_basira.db")
@@ -14,7 +16,12 @@ def _register_and_login(client, email, password="s3cret123"):
     return login.json()["access_token"]
 
 
-def test_configure_and_list_data_source(client):
+def test_configure_and_list_data_source(client, monkeypatch):
+    # Configuring "Alpha Vantage" now triggers a real validation ping
+    # (av.ping) - stub it so this test doesn't depend on network access or a
+    # real key, same idea as the rest of the suite mocking external calls.
+    monkeypatch.setattr(data_sources_routes.av, "ping", lambda api_key: True)
+
     email = "dsadmin@example.com"
     token = _register_and_login(client, email)
     _promote_to_admin(email)

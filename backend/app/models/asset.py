@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import String, ForeignKey, Integer, Float
+from sqlalchemy import String, ForeignKey, Integer, BigInteger, Float
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -28,7 +28,11 @@ class Stock(Asset):
     __tablename__ = "stocks"
 
     id: Mapped[str] = mapped_column(String(36), ForeignKey("assets.id"), primary_key=True)
-    shares_outstanding: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # BigInteger, not Integer: large-cap companies (e.g. Tesla, Apple) have
+    # share counts in the billions, which overflows Postgres's 32-bit
+    # `integer` type (max ~2.14 billion) - this was a real bug caught via a
+    # live NumericValueOutOfRange error when ingesting TSLA (3.95B shares).
+    shares_outstanding: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     industry: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     __mapper_args__ = {"polymorphic_identity": "stock"}

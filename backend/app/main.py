@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (ensures all models are registered on Base.metadata)
-from app.api.routes import auth, data_sources, users
+from app.api.routes import assets, auth, data_sources, users, watchlist
 from app.config import settings
 from app.database import Base, engine
 
@@ -39,6 +39,8 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(data_sources.router)
+app.include_router(assets.router)
+app.include_router(watchlist.router)
 
 
 @app.get("/api/health")
