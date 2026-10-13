@@ -21,10 +21,12 @@ class FinancialStatement(Base):
 
     revenue: Mapped[float] = mapped_column(Float, nullable=False)
     net_income: Mapped[float] = mapped_column(Float, nullable=False)
-    total_debt: Mapped[float] = mapped_column(Float, nullable=False)
+    # Nullable: not every provider reports these (Sahmk has no current
+    # assets/liabilities) - the ratio engine skips ratios it lacks inputs for.
+    total_debt: Mapped[float | None] = mapped_column(Float, nullable=True)
     total_equity: Mapped[float] = mapped_column(Float, nullable=False)
-    current_assets: Mapped[float] = mapped_column(Float, nullable=False)
-    current_liabilities: Mapped[float] = mapped_column(Float, nullable=False)
+    current_assets: Mapped[float | None] = mapped_column(Float, nullable=True)
+    current_liabilities: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     retrieved_date: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     data_source_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("data_sources.id"), nullable=True)

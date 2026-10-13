@@ -3,10 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 import Logo from "../components/Logo";
+import { useLang } from "../i18n/LanguageContext";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const { t } = useLang();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -22,8 +24,8 @@ export default function Login() {
     } catch (err) {
       setError(
         err.response?.status === 401
-          ? "الإيميل أو كلمة المرور غير صحيحة"
-          : "صار خطأ غير متوقع، حاول مرة ثانية"
+          ? t("errBadCredentials")
+          : t("errUnexpected")
       );
     } finally {
       setSubmitting(false);
@@ -43,11 +45,11 @@ export default function Login() {
         </div>
 
         <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8">
-          <h1 className="text-2xl font-bold text-center mb-6">تسجيل الدخول</h1>
+          <h1 className="text-2xl font-bold text-center mb-6">{t("loginTitle")}</h1>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm text-basira-cream-dim mb-1.5">الإيميل</label>
+              <label className="block text-sm text-basira-cream-dim mb-1.5">{t("email")}</label>
               <input
                 type="email"
                 required
@@ -58,7 +60,7 @@ export default function Login() {
               />
             </div>
             <div>
-              <label className="block text-sm text-basira-cream-dim mb-1.5">كلمة المرور</label>
+              <label className="block text-sm text-basira-cream-dim mb-1.5">{t("password")}</label>
               <input
                 type="password"
                 required
@@ -76,14 +78,14 @@ export default function Login() {
               disabled={submitting}
               className="w-full rounded-lg bg-basira-cream text-basira-navy font-bold py-2.5 hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {submitting ? "جارِ الدخول..." : "دخول"}
+              {submitting ? t("loginSubmitting") : t("loginSubmit")}
             </button>
           </form>
 
           <p className="text-center text-sm text-basira-cream-dim mt-6">
-            ما عندك حساب؟{" "}
+            {t("noAccount")}{" "}
             <Link to="/register" className="text-basira-cream font-semibold hover:underline">
-              سجّل الآن
+              {t("registerNow")}
             </Link>
           </p>
         </div>

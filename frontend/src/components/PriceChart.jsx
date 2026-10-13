@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useLang } from "../i18n/LanguageContext";
+import { formatMoney } from "../utils/money";
 
 // Simple dependency-free line chart of closing prices (inline SVG).
 // `prices` arrives newest-first from the API; we reverse to draw oldest -> newest.
@@ -6,7 +8,8 @@ const W = 640;
 const H = 220;
 const PAD = { top: 16, right: 12, bottom: 28, left: 52 };
 
-export default function PriceChart({ prices }) {
+export default function PriceChart({ prices, currency = "USD" }) {
+  const { t } = useLang();
   const [hover, setHover] = useState(null);
   const points = [...(prices || [])].reverse();
   if (points.length < 2) return null;
@@ -46,7 +49,7 @@ export default function PriceChart({ prices }) {
     <div dir="ltr" className="rounded-xl border border-basira-cream/10 p-4">
       <div className="flex items-baseline justify-between mb-2 text-sm">
         <span className="text-basira-cream-dim">
-          {hp ? `${hp.date} · $${hp.close_price.toFixed(2)}` : `آخر ${points.length} يوم`}
+          {hp ? `${hp.date} · ${formatMoney(hp.close_price, currency)}` : t("chartLastDays", { n: points.length })}
         </span>
         <span style={{ color }} className="font-semibold">
           {up ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
@@ -58,7 +61,7 @@ export default function PriceChart({ prices }) {
         onMouseMove={handleMove}
         onMouseLeave={() => setHover(null)}
         role="img"
-        aria-label="مخطط سعر الإغلاق"
+        aria-label={t("chartLabel")}
       >
         {yTicks.map((t) => (
           <g key={t}>

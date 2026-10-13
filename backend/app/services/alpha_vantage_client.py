@@ -208,3 +208,23 @@ def _to_int(value) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def search_symbols(query: str, api_key: str, limit: int = 6) -> list[dict]:
+    """Free-text company/ticker search (SYMBOL_SEARCH) - used when our own
+    curated list in symbol_lookup.py has no match. US-listed equities/ETFs
+    only, so the rest of the pipeline (which assumes US tickers) still works."""
+    data = _get({"function": "SYMBOL_SEARCH", "keywords": query}, api_key)
+    results = []
+    for match in data.get("bestMatches", []):
+        symbol = match.get("1. symbol", "")
+        region = match.get("4. region", "")
+        asset_type = match.get("3. type", "")
+        if not symbol or region != "United States" or "." in symbol:
+            continue
+        if asset_type not in ("Equity", "ETF"):
+            continue
+        results.append({"ticker": symbol, "name": match.get("2. name", symbol)})
+        if len(results) >= limit:
+            break
+    return results

@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
+import { useLang } from "../i18n/LanguageContext";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -12,22 +13,10 @@ const stagger = {
   show: { transition: { staggerChildren: 0.12, delayChildren: 0.2 } },
 };
 
-const FEATURES = [
-  {
-    title: "بيانات كلها بمكان وحد",
-    body: "الأسعار، القوائم المالية، والأخبار — كل شي بلوحة وحدة، بدل ما تفتح خمس مواقع عشان تفهم سهم واحد.",
-  },
-  {
-    title: "تفسير يفهمه أي واحد، مو بس رقم",
-    body: "بطاقة الأطروحة الاستثمارية توريك ليه السهم يبان قوي أو فيه خطر، ومربوطة مباشرة بالدليل اللي بنينا عليه القرار.",
-  },
-  {
-    title: "مبني للي يبي يتعلم",
-    body: "تصنيفات مخاطر بسيطة (منخفض / متوسط / مرتفع) بدل مصطلحات مالية صعبة تحتاج تكون متخصص عشانها.",
-  },
-];
+const FEATURES = [1, 2, 3];
 
 export default function Landing() {
+  const { t } = useLang();
   return (
     <div className="overflow-hidden">
       {/* Hero */}
@@ -41,17 +30,15 @@ export default function Landing() {
             variants={fadeUp}
             className="text-sm md:text-base font-bold tracking-wide text-basira-cream/80 uppercase"
           >
-            بصيرة — عين تشوف اللي وراء الرقم
+            {t("landingSlogan")}
           </motion.p>
 
           <motion.h1 variants={fadeUp} className="text-4xl md:text-6xl font-black leading-tight max-w-3xl">
-            قرر وأنت فاهم، <span className="text-basira-cream">مو بس شايف رقم يطلع وينزل</span>
+            {t("landingHeroA")} <span className="text-basira-cream">{t("landingHeroB")}</span>
           </motion.h1>
 
           <motion.p variants={fadeUp} className="text-lg md:text-xl text-basira-cream-dim max-w-2xl">
-            بصيرة منصة ذكاء اصطناعي يشرح لك قراراته (XAI)، تجمع لك أسعار الأسهم والقوائم المالية والأخبار بمكان
-            وحد، وتوضح ليه السهم يبان قوي أو فيه خطورة — بشرح واضح مو تعقيد. سواء أول مرة تستثمر أو طالب تتعلم،
-            بصيرة تمشي معك خطوة خطوة.
+            {t("landingSub")}
           </motion.p>
 
           <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-center gap-4 pt-2">
@@ -59,13 +46,13 @@ export default function Landing() {
               to="/register"
               className="px-8 py-3.5 rounded-xl bg-basira-cream text-basira-navy font-bold text-lg hover:opacity-90 transition-opacity shadow-lg shadow-black/20"
             >
-              ابدأ مجاناً
+              {t("landingCtaStart")}
             </Link>
             <Link
               to="/login"
               className="px-8 py-3.5 rounded-xl border border-basira-cream/30 hover:bg-basira-cream/10 transition-colors text-lg"
             >
-              عندي حساب
+              {t("landingCtaLogin")}
             </Link>
           </motion.div>
         </motion.div>
@@ -87,30 +74,29 @@ export default function Landing() {
           transition={{ duration: 0.8 }}
           className="text-basira-cream-dim text-lg leading-relaxed"
         >
-          أغلب مواقع التحليل المالي تقولك "بيع" أو "اشترِ" وخلاص — بدون ما تفهم ليه. بصيرة غير كذا: كل توصية
-          مربوطة بالدليل اللي وراها، نسبة مالية معينة تغيرت أو خبر أثّر على السعر — تشوف السبب مو بس النتيجة.
+          {t("landingProblem")}
         </motion.p>
       </section>
 
       {/* Features */}
       <section className="max-w-6xl mx-auto px-6 py-16 grid md:grid-cols-3 gap-6">
-        {FEATURES.map((f, i) => (
+        {FEATURES.map((n, i) => (
           <motion.div
-            key={f.title}
+            key={n}
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 0.6, delay: i * 0.1 }}
             className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8 hover:border-basira-cream/30 transition-colors"
           >
-            <h3 className="text-xl font-bold mb-3">{f.title}</h3>
-            <p className="text-basira-cream-dim leading-relaxed">{f.body}</p>
+            <h3 className="text-xl font-bold mb-3">{t(`landingFeature${n}Title`)}</h3>
+            <p className="text-basira-cream-dim leading-relaxed">{t(`landingFeature${n}Body`)}</p>
           </motion.div>
         ))}
       </section>
 
       <footer className="text-center py-10 text-sm text-basira-cream-dim/70 border-t border-basira-cream/10">
-        بصيرة — مشروع تخرج، قسم نظم المعلومات، جامعة الإمام محمد بن سعود الإسلامية
+        {t("landingFooter")}
       </footer>
     </div>
   );

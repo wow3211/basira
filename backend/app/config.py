@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
 
     alpha_vantage_api_key: str = ""
+    sahmk_api_key: str = ""  # Saudi (Tadawul) market data - see services/sahmk_client.py
     yahoo_finance_api_key: str = ""
 
     # Comma-separated list in .env, e.g. FRONTEND_ORIGINS=http://localhost:5173,https://basira.example.com

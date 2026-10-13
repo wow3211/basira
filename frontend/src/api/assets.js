@@ -6,16 +6,28 @@ export async function searchAssets(query) {
   return data;
 }
 
-// UC02 - read a known asset's detail (profile + recent prices + financials)
-export async function getAsset(ticker) {
-  const { data } = await apiClient.get(`/api/assets/${encodeURIComponent(ticker)}`);
+// Turns what the person typed ("apple", "ابل", "s&p 500") into ticker
+// candidates. `remote` lets the server spend one Alpha Vantage SYMBOL_SEARCH
+// call when its own list has no match - only set on an actual submit, never
+// while typing, because the free tier is 25 requests/day.
+export async function resolveSymbol(query, remote = false) {
+  const { data } = await apiClient.get("/api/assets/resolve", { params: { q: query, remote } });
+  return data;
+}
+
+// UC02 - read a known asset's detail (profile + recent prices + financials).
+// `lang` ("ar" | "en") picks the language of the generated explanations.
+export async function getAsset(ticker, lang = "ar") {
+  const { data } = await apiClient.get(`/api/assets/${encodeURIComponent(ticker)}`, { params: { lang } });
   return data;
 }
 
 // UC04 - fetch a ticker from Alpha Vantage right now and store it, for when
 // it isn't in our database yet (or the user wants the latest data).
-export async function refreshAsset(ticker) {
-  const { data } = await apiClient.post(`/api/assets/${encodeURIComponent(ticker)}/refresh`);
+export async function refreshAsset(ticker, lang = "ar") {
+  const { data } = await apiClient.post(`/api/assets/${encodeURIComponent(ticker)}/refresh`, null, {
+    params: { lang },
+  });
   return data;
 }
 
@@ -23,12 +35,12 @@ export async function refreshAsset(ticker) {
 // Alpha Vantage fetch only when we don't have it yet, so a repeat search
 // for the same ticker doesn't re-hit the external API (and its rate limit)
 // every time.
-export async function getOrFetchAsset(ticker) {
+export async function getOrFetchAsset(ticker, lang = "ar") {
   try {
-    return await getAsset(ticker);
+    return await getAsset(ticker, lang);
   } catch (error) {
     if (error.response?.status === 404) {
-      return await refreshAsset(ticker);
+      return await refreshAsset(ticker, lang);
     }
     throw error;
   }

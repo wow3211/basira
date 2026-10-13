@@ -13,13 +13,16 @@ from app.models.news_article import NewsArticle
 from app.models.price_record import PriceRecord
 from app.models.user import User
 from app.schemas.asset import AssetDetailOut, AssetSummaryOut, InvestmentThesisOut
-from app.services import xai_engine
-from app.services.asset_ingestion import IngestionError, ingest_asset
+from app.services import alpha_vantage_client as av
+from app.services import symbol_lookup, xai_engine
+from app.services.ratio_engine import explain_en
+from app.services import sahmk_client
+from app.services.asset_ingestion import IngestionError, _resolve_api_key, ingest_asset, ingest_saudi_asset
 
 router = APIRouter(prefix="/api/assets", tags=["assets"])
 
 
-def _asset_detail(db: Session, asset: Asset) -> AssetDetailOut:
+def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut:
     prices = (
         db.query(PriceRecord)
         .filter(PriceRecord.asset_id == asset.id)
@@ -60,11 +63,31 @@ def _asset_detail(db: Session, asset: Asset) -> AssetDetailOut:
             .all()
         )
         evidence_items = db.query(Evidence).filter(Evidence.thesis_card_id == thesis_card.id).all()
+        ratios_by_id = {r.id: r for r in financial_ratios}
+
+        def describe(e: Evidence) -> str:
+            ratio = ratios_by_id.get(e.financial_ratio_id)
+            if lang == "en" and ratio is not None:
+                text = explain_en(ratio.ratio_name, ratio.risk_label, ratio.value)
+                if text:
+                    return f"{ratio.ratio_name} = {ratio.value:.2f} ({ratio.risk_label} risk): {text}"
+            return e.description
+
         investment_thesis = InvestmentThesisOut(
             overall_assessment=thesis_card.overall_assessment,
-            strengths=[e.description for e in evidence_items if e.category == "strength"],
-            risks=[e.description for e in evidence_items if e.category == "risk"],
+            strengths=[describe(e) for e in evidence_items if e.category == "strength"],
+            risks=[describe(e) for e in evidence_items if e.category == "risk"],
         )
+        if lang == "en":
+            financial_ratios = [
+                {
+                    "ratio_name": r.ratio_name,
+                    "value": r.value,
+                    "risk_label": r.risk_label,
+                    "explanation": explain_en(r.ratio_name, r.risk_label, r.value) or r.explanation,
+                }
+                for r in financial_ratios
+            ]
 
     return AssetDetailOut.model_validate(
         {
@@ -76,6 +99,33 @@ def _asset_detail(db: Session, asset: Asset) -> AssetDetailOut:
             "investment_thesis": investment_thesis,
         }
     )
+
+
+@router.get("/resolve")
+def resolve_symbol(
+    q: str,
+    response: Response,
+    remote: bool = False,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Turns a typed name ("apple", "ابل", "s&p 500") into ticker candidates.
+    Our curated list answers first and costs nothing; only when it has no
+    match and `remote=true` do we spend one Alpha Vantage SYMBOL_SEARCH call
+    (the free tier is only 25 requests/day, so typing-as-you-go suggestions
+    never set `remote`)."""
+    response.headers["Cache-Control"] = "no-store"
+    q = q.strip()
+    if not q:
+        return []
+    matches = symbol_lookup.lookup(q)
+    if matches or not remote:
+        return matches
+    try:
+        key = _resolve_api_key(db, settings.alpha_vantage_api_key)
+        return av.search_symbols(q, key)
+    except Exception:  # noqa: BLE001 - suggestions are best-effort; caller falls back to the raw text
+        return []
 
 
 @router.get("/search", response_model=list[AssetSummaryOut])
@@ -106,7 +156,11 @@ def search_assets(
 
 @router.get("/{ticker}", response_model=AssetDetailOut)
 def get_asset(
-    ticker: str, response: Response, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+    ticker: str,
+    response: Response,
+    lang: str = "ar",
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
 ):
     """UC02 - View Asset Dashboard. Reads only from our database - use the
     /refresh endpoint first for a ticker that isn't there yet."""
@@ -115,22 +169,27 @@ def get_asset(
     # ticker that had been searched before the feature was deployed: the
     # browser served its old cached response and never called the new code.
     response.headers["Cache-Control"] = "no-store"
-    asset = db.query(Asset).filter(Asset.ticker == ticker.strip().upper()).first()
+    asset = db.query(Asset).filter(Asset.ticker == sahmk_client.canonical_ticker(ticker)).first()
     if asset is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"'{ticker}' isn't in our database yet - try refreshing it first.",
         )
-    return _asset_detail(db, asset)
+    return _asset_detail(db, asset, lang)
 
 
 @router.post("/{ticker}/refresh", response_model=AssetDetailOut)
-def refresh_asset(ticker: str, db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+def refresh_asset(
+    ticker: str, lang: str = "ar", db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+):
     """UC04 - Retrieve External Data, triggered on demand: fetches `ticker`
     from Alpha Vantage right now and upserts it, so a stock nobody has
     searched for before becomes available immediately."""
     try:
-        asset = ingest_asset(db, ticker, settings.alpha_vantage_api_key)
+        if sahmk_client.parse_saudi_ticker(ticker):
+            asset = ingest_saudi_asset(db, ticker, settings.sahmk_api_key)
+        else:
+            asset = ingest_asset(db, ticker, settings.alpha_vantage_api_key)
     except IngestionError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-    return _asset_detail(db, asset)
+    return _asset_detail(db, asset, lang)

@@ -12,5 +12,5 @@ body {
   font-family: "Tajawal", "Noto Kufi Arabic", sans-serif;
   background-color: #212842; /* basira-navy, matches logo background */
   color: #e7d8c5; /* basira-cream */
-  direction: rtl; /* Basira is Arabic-first per the Arabic-language NFR */
+  /* direction comes from <html dir>, switched by the language toggle (Arabic = rtl, English = ltr) */
 }

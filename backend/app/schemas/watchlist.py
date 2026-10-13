@@ -13,4 +13,5 @@ class WatchlistItemOut(BaseModel):
     exchange: str | None
     date_added: datetime
     latest_close: float | None
+    currency: str = "USD"
     latest_price_date: str | None

@@ -50,6 +50,7 @@ def _item_out(db: Session, item: WatchlistItem) -> WatchlistItemOut:
         exchange=asset.exchange,
         date_added=item.date_added,
         latest_close=latest.close_price if latest else None,
+        currency=asset.currency,
         latest_price_date=latest.date.isoformat() if latest else None,
     )
 

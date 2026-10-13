@@ -9,6 +9,7 @@ from app.models.data_source import DataSource
 from app.models.user import User
 from app.schemas.data_source import DataSourceCreate, DataSourceOut
 from app.services import alpha_vantage_client as av
+from app.services import sahmk_client
 
 router = APIRouter(prefix="/api/admin/data-sources", tags=["admin-data-sources"])
 
@@ -23,6 +24,8 @@ def _validate_key(provider_name: str, api_key: str) -> bool:
     normalized = provider_name.lower().replace(" ", "").replace("-", "").replace("_", "")
     if normalized == "alphavantage":
         return av.ping(api_key)
+    if normalized == "sahmk":
+        return sahmk_client.ping(api_key)
     return True
 
 

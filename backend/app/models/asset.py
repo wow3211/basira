@@ -23,6 +23,11 @@ class Asset(Base):
 
     __mapper_args__ = {"polymorphic_identity": "asset", "polymorphic_on": asset_type}
 
+    @property
+    def currency(self) -> str:
+        """Saudi (Tadawul) tickers are stored as e.g. '2222.SR' and trade in riyals."""
+        return "SAR" if self.ticker.endswith(".SR") else "USD"
+
 
 class Stock(Asset):
     __tablename__ = "stocks"

@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 import PriceChart from "../components/PriceChart";
-import { getOrFetchAsset, refreshAsset } from "../api/assets";
+import { getAsset, getOrFetchAsset, refreshAsset, resolveSymbol } from "../api/assets";
+import { useLang } from "../i18n/LanguageContext";
+import { formatMoney } from "../utils/money";
 import { addToWatchlist, getWatchlist, removeFromWatchlist } from "../api/watchlist";
 
 function formatNumber(value) {
@@ -16,30 +18,31 @@ function formatNumber(value) {
 // render) so adding a fourth ratio later is a one-line addition here.
 const RATIO_DISPLAY = {
   "Current Ratio": {
-    label: "نسبة التداول",
+    labelKey: "ratioCurrent",
     format: (v) => `${formatNumber(v)}x`,
   },
   "Debt-to-Equity": {
-    label: "الدين إلى حقوق الملكية",
+    labelKey: "ratioDebt",
     format: (v) => `${formatNumber(v)}x`,
   },
   "Net Profit Margin": {
-    label: "هامش الربح الصافي",
+    labelKey: "ratioMargin",
     format: (v) => `${formatNumber(v * 100)}%`,
   },
 };
 
 const RISK_DISPLAY = {
-  Low: { label: "منخفض", className: "bg-green-500/15 text-green-300 border-green-400/30" },
-  Medium: { label: "متوسط", className: "bg-yellow-500/15 text-yellow-300 border-yellow-400/30" },
-  High: { label: "عالي", className: "bg-red-500/15 text-red-300 border-red-400/30" },
+  Low: { labelKey: "riskLow", className: "bg-green-500/15 text-green-300 border-green-400/30" },
+  Medium: { labelKey: "riskMedium", className: "bg-yellow-500/15 text-yellow-300 border-yellow-400/30" },
+  High: { labelKey: "riskHigh", className: "bg-red-500/15 text-red-300 border-red-400/30" },
 };
 
 function RiskBadge({ risk }) {
-  const display = RISK_DISPLAY[risk] || { label: risk, className: "bg-basira-cream/10 text-basira-cream-dim" };
+  const { t } = useLang();
+  const display = RISK_DISPLAY[risk] || { className: "bg-basira-cream/10 text-basira-cream-dim" };
   return (
     <span className={`text-xs px-2.5 py-1 rounded-full border font-semibold ${display.className}`}>
-      {display.label}
+      {display.labelKey ? t(display.labelKey) : risk}
     </span>
   );
 }
@@ -49,15 +52,15 @@ function RiskBadge({ risk }) {
 // whether that article became a strength/risk bullet on the thesis card.
 function sentimentBadge(score) {
   if (score === null || score === undefined) {
-    return { label: "غير مصنف", className: "bg-basira-cream/10 text-basira-cream-dim border-basira-cream/20" };
+    return { labelKey: "sentUnscored", className: "bg-basira-cream/10 text-basira-cream-dim border-basira-cream/20" };
   }
   if (score >= 0.15) {
-    return { label: "إيجابي", className: "bg-green-500/15 text-green-300 border-green-400/30" };
+    return { labelKey: "sentPositive", className: "bg-green-500/15 text-green-300 border-green-400/30" };
   }
   if (score <= -0.15) {
-    return { label: "سلبي", className: "bg-red-500/15 text-red-300 border-red-400/30" };
+    return { labelKey: "sentNegative", className: "bg-red-500/15 text-red-300 border-red-400/30" };
   }
-  return { label: "محايد", className: "bg-basira-cream/10 text-basira-cream-dim border-basira-cream/20" };
+  return { labelKey: "sentNeutral", className: "bg-basira-cream/10 text-basira-cream-dim border-basira-cream/20" };
 }
 
 function formatNewsDate(value) {
@@ -73,7 +76,10 @@ function formatNewsDate(value) {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const { t, lang } = useLang();
   const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState([]);
+  const suppressSuggest = useRef(false);
   const [asset, setAsset] = useState(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,13 +98,44 @@ export default function Dashboard() {
 
   // Arriving from the watchlist page (/dashboard?ticker=AAPL) opens that stock directly.
   useEffect(() => {
-    const t = searchParams.get("ticker");
-    if (t) {
-      setQuery(t.toUpperCase());
-      runSearch(t.toUpperCase());
+    const fromUrl = searchParams.get("ticker");
+    if (fromUrl) {
+      suppressSuggest.current = true;
+      setQuery(fromUrl.toUpperCase());
+      runSearch(fromUrl.toUpperCase(), { resolve: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The language toggle should also flip the generated explanations (they
+  // come from the server), so re-read the open asset in the new language.
+  useEffect(() => {
+    if (!asset) return;
+    getAsset(asset.ticker, lang)
+      .then(setAsset)
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  // Autocomplete: as the person types a name, offer matching tickers (the
+  // server answers these from its own list - no Alpha Vantage quota used).
+  useEffect(() => {
+    if (suppressSuggest.current) {
+      suppressSuggest.current = false;
+      return undefined;
+    }
+    const text = query.trim();
+    if (text.length < 2) {
+      setSuggestions([]);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      resolveSymbol(text, false)
+        .then(setSuggestions)
+        .catch(() => setSuggestions([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   function _describeError(err) {
     // 502 from our backend means Alpha Vantage itself rejected the ticker
@@ -106,30 +143,53 @@ export default function Dashboard() {
     // rather than a generic "something went wrong".
     const detail = err.response?.data?.detail || "";
     if (detail.includes("No Alpha Vantage API key configured")) {
-      return "ما فيه مفتاح API لـ Alpha Vantage معطى بعد — أضِفه من لوحة الإدارة (تبويب مفاتيح الـ API).";
+      return t("errNoKey");
     }
     if (detail.toLowerCase().includes("rate limit") || detail.toLowerCase().includes("spreading out")) {
-      return "وصلت الحد الأقصى للطلبات المجانية من Alpha Vantage مؤقتاً — انتظر دقيقة وجرب مرة ثانية.";
+      return t("errRateLimit");
     }
-    return detail || "صار خطأ غير متوقع، جرب مرة ثانية.";
+    return detail || t("errTryAgain");
   }
 
   function handleSearch(e) {
     e.preventDefault();
-    runSearch(query.trim().toUpperCase());
+    runSearch(query.trim());
   }
 
-  async function runSearch(ticker) {
-    if (!ticker) return;
+  function pickSuggestion(ticker) {
+    suppressSuggest.current = true;
+    setQuery(ticker);
+    setSuggestions([]);
+    runSearch(ticker, { resolve: false });
+  }
+
+  // `input` can be a ticker ("AAPL") or a company name ("apple", "ابل").
+  // Names are resolved to a ticker first; if nothing matches we fall back to
+  // treating the text itself as a ticker, so unlisted tickers still work.
+  async function runSearch(input, { resolve = true } = {}) {
+    if (!input) return;
 
     setLoading(true);
     setError("");
     setAsset(null);
+    setSuggestions([]);
+    let resolved = false;
     try {
-      const data = await getOrFetchAsset(ticker);
+      let ticker = input.toUpperCase();
+      if (resolve) {
+        const matches = await resolveSymbol(input, true).catch(() => []);
+        if (matches.length > 0) {
+          ticker = matches[0].ticker;
+          resolved = true;
+          suppressSuggest.current = true;
+          setQuery(ticker);
+        }
+      }
+      const data = await getOrFetchAsset(ticker, lang);
       setAsset(data);
     } catch (err) {
-      setError(_describeError(err));
+      const unknownName = !resolved && /\s|[^A-Za-z.-]/.test(input);
+      setError(unknownName ? t("notFoundTicker") : _describeError(err));
     } finally {
       setLoading(false);
     }
@@ -154,7 +214,7 @@ export default function Dashboard() {
       if (err.response?.status === 409) {
         setWatched(new Set(watched).add(asset.ticker));
       } else {
-        setError("ما قدرنا نحدّث قائمة المتابعة، جرب مرة ثانية.");
+        setError(t("errWatchUpdate"));
       }
     } finally {
       setWatchBusy(false);
@@ -171,7 +231,7 @@ export default function Dashboard() {
     setRefreshing(true);
     setError("");
     try {
-      const data = await refreshAsset(asset.ticker);
+      const data = await refreshAsset(asset.ticker, lang);
       setAsset(data);
     } catch (err) {
       setError(_describeError(err));
@@ -189,24 +249,47 @@ export default function Dashboard() {
   return (
     <div className="max-w-4xl mx-auto px-6 py-16">
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-        <h1 className="text-3xl font-bold mb-2">أهلاً، {user?.full_name} 👋</h1>
-        <p className="text-basira-cream-dim mb-8">دوّر على أي سهم برمزه (Ticker)، مثل AAPL أو TSLA.</p>
+        <h1 className="text-3xl font-bold mb-2">{t("welcome", { name: user?.full_name })}</h1>
+        <p className="text-basira-cream-dim mb-8">{t("searchHint")}</p>
 
         <form onSubmit={handleSearch} className="flex flex-wrap gap-3 mb-8">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="اكتب رمز السهم... مثلاً AAPL"
-            className="flex-1 min-w-[220px] rounded-xl bg-basira-navy-light border border-basira-cream/20 px-4 py-3 text-basira-cream placeholder:text-basira-cream-dim/60 focus:outline-none focus:border-basira-cream/50"
-            dir="ltr"
-          />
+          <div className="relative flex-1 min-w-[220px]">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("searchPlaceholder")}
+              autoComplete="off"
+              className="w-full rounded-xl bg-basira-navy-light border border-basira-cream/20 px-4 py-3 text-basira-cream placeholder:text-basira-cream-dim/60 focus:outline-none focus:border-basira-cream/50"
+              dir="auto"
+            />
+            {suggestions.length > 0 && (
+              <ul
+                className="absolute z-20 mt-1 w-full rounded-xl border border-basira-cream/20 bg-basira-navy-light shadow-xl overflow-hidden"
+                role="listbox"
+                aria-label={t("suggestions")}
+              >
+                {suggestions.map((s) => (
+                  <li key={s.ticker}>
+                    <button
+                      type="button"
+                      onClick={() => pickSuggestion(s.ticker)}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-basira-cream/10 transition-colors text-start"
+                    >
+                      <span dir="ltr" className="text-basira-cream-dim truncate">{s.name}</span>
+                      <span dir="ltr" className="font-bold">{s.ticker}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <button
             type="submit"
             disabled={loading}
             className="px-8 py-3 rounded-xl bg-basira-cream text-basira-navy font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            {loading ? "يجيب البيانات..." : "بحث"}
+            {loading ? t("searching") : t("searchBtn")}
           </button>
         </form>
 
@@ -238,16 +321,16 @@ export default function Dashboard() {
               {thesis ? (
                 <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8 space-y-5">
                   <div className="flex items-center justify-between flex-wrap gap-3">
-                    <h2 className="text-lg font-bold">بطاقة الأطروحة الاستثمارية (XAI)</h2>
+                    <h2 className="text-lg font-bold">{t("thesisTitle")}</h2>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-basira-cream-dim">التقييم العام:</span>
+                      <span className="text-xs text-basira-cream-dim">{t("overall")}</span>
                       <RiskBadge risk={thesis.overall_assessment} />
                     </div>
                   </div>
 
                   {thesis.strengths.length > 0 && (
                     <div>
-                      <p className="text-sm font-semibold text-green-300 mb-2">✓ نقاط القوة</p>
+                      <p className="text-sm font-semibold text-green-300 mb-2">{t("strengths")}</p>
                       <ul className="space-y-1.5">
                         {thesis.strengths.map((s, i) => (
                           <li key={i} className="text-sm text-basira-cream-dim leading-relaxed" dir={s.startsWith('"') ? "ltr" : undefined}>
@@ -260,7 +343,7 @@ export default function Dashboard() {
 
                   {thesis.risks.length > 0 && (
                     <div>
-                      <p className="text-sm font-semibold text-red-300 mb-2">⚠ نقاط الخطر</p>
+                      <p className="text-sm font-semibold text-red-300 mb-2">{t("risks")}</p>
                       <ul className="space-y-1.5">
                         {thesis.risks.map((r, i) => (
                           <li key={i} className="text-sm text-basira-cream-dim leading-relaxed" dir={r.startsWith('"') ? "ltr" : undefined}>
@@ -273,7 +356,7 @@ export default function Dashboard() {
 
                   {thesis.strengths.length === 0 && thesis.risks.length === 0 && (
                     <p className="text-sm text-basira-cream-dim">
-                      كل النسب متوسطة الخطورة حالياً — ما فيه نقاط قوة أو خطر بارزة نبرزها.
+                      {t("allMedium")}
                     </p>
                   )}
                 </div>
@@ -281,7 +364,7 @@ export default function Dashboard() {
                 asset && (
                   <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-6">
                     <p className="text-sm text-basira-cream-dim">
-                      ما فيه بيانات مالية كافية لهذا السهم لتوليد بطاقة الأطروحة الاستثمارية بعد.
+                      {t("noThesis")}
                     </p>
                   </div>
                 )
@@ -311,16 +394,16 @@ export default function Dashboard() {
                           : "border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10"
                       }`}
                     >
-                      {watched.has(asset.ticker) ? "★ في قائمة المتابعة" : "☆ إضافة لقائمة المتابعة"}
+                      {watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
                     </button>
                   <button
                     type="button"
                     onClick={handleForceRefresh}
                     disabled={refreshing}
                     className="text-xs px-3 py-2 rounded-lg border border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10 transition-colors disabled:opacity-50"
-                    title="يسحب أحدث سعر وقوائم مالية وأخبار لهذا السهم من المصدر الخارجي الآن"
+                    title={t("refreshTitle")}
                   >
-                    {refreshing ? "يحدّث..." : "⟳ تحديث البيانات"}
+                    {refreshing ? t("refreshing") : t("refresh")}
                   </button>
                   </div>
                 </div>
@@ -328,43 +411,45 @@ export default function Dashboard() {
                 {latestPrice ? (
                   <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    <Stat label="آخر إغلاق" value={`$${formatNumber(latestPrice.close_price)}`} />
-                    <Stat label="أعلى سعر" value={`$${formatNumber(latestPrice.high_price)}`} />
-                    <Stat label="أقل سعر" value={`$${formatNumber(latestPrice.low_price)}`} />
-                    <Stat label="الكمية المتداولة" value={formatNumber(latestPrice.volume)} />
+                    <Stat label={t("lastClose")} value={formatMoney(latestPrice.close_price, asset.currency)} />
+                    <Stat label={t("high")} value={formatMoney(latestPrice.high_price, asset.currency)} />
+                    <Stat label={t("low")} value={formatMoney(latestPrice.low_price, asset.currency)} />
+                    <Stat label={t("volume")} value={formatNumber(latestPrice.volume)} />
                   </div>
-                  <PriceChart prices={asset.prices} />
+                  <PriceChart prices={asset.prices} currency={asset.currency} />
                   </>
                 ) : (
-                  <p className="text-basira-cream-dim">ما فيه بيانات أسعار لهذا السهم بعد.</p>
+                  <p className="text-basira-cream-dim">{t("noPrices")}</p>
                 )}
 
                 {latestStatement && (
                   <div className="border-t border-basira-cream/10 pt-6">
-                    <h3 className="font-bold mb-3">آخر قوائم مالية ({latestStatement.year} - ربع {latestStatement.quarter})</h3>
+                    <h3 className="font-bold mb-3">{asset.currency === "SAR"
+                        ? t("latestStatementsAnnual", { year: latestStatement.year })
+                        : t("latestStatements", { year: latestStatement.year, quarter: latestStatement.quarter })}</h3>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      <Stat label="الإيرادات" value={`$${formatNumber(latestStatement.revenue)}`} />
-                      <Stat label="صافي الدخل" value={`$${formatNumber(latestStatement.net_income)}`} />
-                      <Stat label="إجمالي الدين" value={`$${formatNumber(latestStatement.total_debt)}`} />
-                      <Stat label="حقوق الملكية" value={`$${formatNumber(latestStatement.total_equity)}`} />
+                      <Stat label={t("revenue")} value={formatMoney(latestStatement.revenue, asset.currency)} />
+                      <Stat label={t("netIncome")} value={formatMoney(latestStatement.net_income, asset.currency)} />
+                      <Stat label={t("totalDebt")} value={formatMoney(latestStatement.total_debt, asset.currency)} />
+                      <Stat label={t("totalEquity")} value={formatMoney(latestStatement.total_equity, asset.currency)} />
                     </div>
                   </div>
                 )}
 
                 {ratios.length > 0 && (
                   <div className="border-t border-basira-cream/10 pt-6">
-                    <h3 className="font-bold mb-3">تفصيل النسب المالية</h3>
+                    <h3 className="font-bold mb-3">{t("ratiosTitle")}</h3>
                     <div className="space-y-3">
                       {ratios.map((ratio) => {
                         const display = RATIO_DISPLAY[ratio.ratio_name] || {
-                          label: ratio.ratio_name,
+                          labelKey: null,
                           format: formatNumber,
                         };
                         return (
                           <div key={ratio.ratio_name} className="rounded-xl bg-basira-navy px-4 py-3">
                             <div className="flex items-center justify-between gap-3 mb-1.5">
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold text-sm">{display.label}</span>
+                                <span className="font-semibold text-sm">{display.labelKey ? t(display.labelKey) : ratio.ratio_name}</span>
                                 <span className="text-sm text-basira-cream-dim" dir="ltr">
                                   {display.format(ratio.value)}
                                 </span>
@@ -381,7 +466,7 @@ export default function Dashboard() {
 
                 {newsArticles.length > 0 ? (
                   <div className="border-t border-basira-cream/10 pt-6">
-                    <h3 className="font-bold mb-3">آخر الأخبار وتحليل المشاعر</h3>
+                    <h3 className="font-bold mb-3">{t("newsTitle")}</h3>
                     <div className="space-y-3">
                       {newsArticles.map((article) => {
                         const display = sentimentBadge(article.sentiment_score);
@@ -398,7 +483,7 @@ export default function Dashboard() {
                               <span
                                 className={`shrink-0 text-xs px-2.5 py-1 rounded-full border font-semibold ${display.className}`}
                               >
-                                {display.label}
+                                {t(display.labelKey)}
                               </span>
                             </div>
                             <p className="text-xs text-basira-cream-dim/70" dir="ltr">
@@ -410,7 +495,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-basira-cream-dim/50">ما فيه أخبار حديثة لهذا السهم بعد.</p>
+                  <p className="text-xs text-basira-cream-dim/50">{t("noNews")}</p>
                 )}
               </div>
             </motion.div>
@@ -420,8 +505,7 @@ export default function Dashboard() {
         {!asset && !error && !loading && (
           <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8">
             <p className="text-basira-cream-dim leading-relaxed">
-              دوّر على رمز أي سهم فوق عشان تشوف بطاقة التحليل الاستثماري (XAI) وآخر سعر وبيانات القوائم المالية. لو
-              أول مرة يندوّر على هذا السهم، بنجيب بياناته الحين من مصدر خارجي (Alpha Vantage) — قد ياخذ كم ثانية.
+              {t("dashEmpty")}
             </p>
           </div>
         )}

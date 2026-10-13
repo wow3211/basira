@@ -1,32 +1,34 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { useLang } from "../i18n/LanguageContext";
 import { addUser, configureDataSource, deleteUser, listDataSources, listUsers } from "../api/admin";
 
 const TABS = [
-  { key: "users", label: "الحسابات" },
-  { key: "keys", label: "مفاتيح الـ API" },
+  { key: "users", labelKey: "tabUsers" },
+  { key: "keys", labelKey: "tabKeys" },
 ];
 
 export default function Admin() {
+  const { t } = useLang();
   const [tab, setTab] = useState("users");
 
   return (
     <div className="max-w-5xl mx-auto px-6 py-16">
-      <h1 className="text-3xl font-bold mb-2">لوحة الإدارة</h1>
-      <p className="text-basira-cream-dim mb-8">إدارة الحسابات ومصادر البيانات الخارجية (UC07–UC10).</p>
+      <h1 className="text-3xl font-bold mb-2">{t("adminTitle")}</h1>
+      <p className="text-basira-cream-dim mb-8">{t("adminSub")}</p>
 
       <div className="flex gap-2 mb-8 border-b border-basira-cream/10">
-        {TABS.map((t) => (
+        {TABS.map((tb) => (
           <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
+            key={tb.key}
+            onClick={() => setTab(tb.key)}
             className={`px-5 py-3 font-semibold border-b-2 transition-colors ${
-              tab === t.key
+              tab === tb.key
                 ? "border-basira-cream text-basira-cream"
                 : "border-transparent text-basira-cream-dim hover:text-basira-cream"
             }`}
           >
-            {t.label}
+            {t(tb.labelKey)}
           </button>
         ))}
       </div>
@@ -48,6 +50,7 @@ function ErrorText({ children }) {
 // ---------- Users (UC07 add / UC08 delete / UC09 view all) ----------
 
 function UsersPanel() {
+  const { t } = useLang();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ fullName: "", email: "", role: "user", password: "" });
@@ -76,14 +79,14 @@ function UsersPanel() {
       setForm({ fullName: "", email: "", role: "user", password: "" });
       await refresh();
     } catch (err) {
-      setError(err.response?.data?.detail || "تعذّرت إضافة المستخدم");
+      setError(err.response?.data?.detail || t("errAddUser"));
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleDelete(id) {
-    if (!confirm("متأكد تبي تحذف هذا الحساب؟")) return;
+    if (!confirm(t("confirmDeleteUser"))) return;
     await deleteUser(id);
     await refresh();
   }
@@ -91,11 +94,11 @@ function UsersPanel() {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid md:grid-cols-2 gap-6">
       <Card>
-        <h2 className="font-bold text-lg mb-4">إضافة مستخدم (UC07)</h2>
+        <h2 className="font-bold text-lg mb-4">{t("addUser")}</h2>
         <form onSubmit={handleAdd} className="space-y-3">
           <input
             required
-            placeholder="الاسم الكامل"
+            placeholder={t("phFullName")}
             value={form.fullName}
             onChange={(e) => setForm({ ...form, fullName: e.target.value })}
             className="w-full rounded-lg bg-basira-navy border border-basira-cream/20 px-3 py-2 focus:outline-none focus:border-basira-cream/60"
@@ -103,7 +106,7 @@ function UsersPanel() {
           <input
             required
             type="email"
-            placeholder="الإيميل"
+            placeholder={t("phEmail")}
             dir="ltr"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -113,7 +116,7 @@ function UsersPanel() {
             required
             type="password"
             minLength={8}
-            placeholder="كلمة مرور مبدئية"
+            placeholder={t("phTempPassword")}
             dir="ltr"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -124,23 +127,23 @@ function UsersPanel() {
             onChange={(e) => setForm({ ...form, role: e.target.value })}
             className="w-full rounded-lg bg-basira-navy border border-basira-cream/20 px-3 py-2"
           >
-            <option value="user">مستخدم عادي</option>
-            <option value="admin">أدمن</option>
+            <option value="user">{t("roleUser")}</option>
+            <option value="admin">{t("roleAdmin")}</option>
           </select>
           <button
             disabled={submitting}
             className="w-full rounded-lg bg-basira-cream text-basira-navy font-bold py-2 hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            {submitting ? "جارِ الإضافة..." : "إضافة"}
+            {submitting ? t("adding") : t("add")}
           </button>
           <ErrorText>{error}</ErrorText>
         </form>
       </Card>
 
       <Card>
-        <h2 className="font-bold text-lg mb-4">كل الحسابات (UC09)</h2>
+        <h2 className="font-bold text-lg mb-4">{t("allUsers")}</h2>
         {loading ? (
-          <p className="text-basira-cream-dim">جارِ التحميل...</p>
+          <p className="text-basira-cream-dim">{t("loadingDots")}</p>
         ) : (
           <ul className="space-y-2 max-h-96 overflow-y-auto">
             {users.map((u) => (
@@ -158,7 +161,7 @@ function UsersPanel() {
                   onClick={() => handleDelete(u.id)}
                   className="text-red-300 hover:text-red-200 px-2 py-1 text-xs"
                 >
-                  حذف
+                  {t("delete")}
                 </button>
               </li>
             ))}
@@ -172,6 +175,7 @@ function UsersPanel() {
 // ---------- Data sources / API keys (UC10) ----------
 
 function DataSourcesPanel() {
+  const { t } = useLang();
   const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ providerName: "", apiKey: "", endpointUrl: "" });
@@ -200,7 +204,7 @@ function DataSourcesPanel() {
       setForm({ providerName: "", apiKey: "", endpointUrl: "" });
       await refresh();
     } catch (err) {
-      setError(err.response?.data?.detail || "تعذّر حفظ مصدر البيانات");
+      setError(err.response?.data?.detail || t("errSaveSource"));
     } finally {
       setSubmitting(false);
     }
@@ -209,11 +213,11 @@ function DataSourcesPanel() {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid md:grid-cols-2 gap-6">
       <Card>
-        <h2 className="font-bold text-lg mb-4">إضافة / تحديث مفتاح API</h2>
+        <h2 className="font-bold text-lg mb-4">{t("addKey")}</h2>
         <form onSubmit={handleAdd} className="space-y-3">
           <input
             required
-            placeholder="اسم المزوّد (مثال: Alpha Vantage)"
+            placeholder={t("phProvider")}
             value={form.providerName}
             onChange={(e) => setForm({ ...form, providerName: e.target.value })}
             className="w-full rounded-lg bg-basira-navy border border-basira-cream/20 px-3 py-2 focus:outline-none focus:border-basira-cream/60"
@@ -228,7 +232,7 @@ function DataSourcesPanel() {
           />
           <input
             required
-            placeholder="رابط الـ Endpoint"
+            placeholder={t("phEndpoint")}
             dir="ltr"
             value={form.endpointUrl}
             onChange={(e) => setForm({ ...form, endpointUrl: e.target.value })}
@@ -238,18 +242,18 @@ function DataSourcesPanel() {
             disabled={submitting}
             className="w-full rounded-lg bg-basira-cream text-basira-navy font-bold py-2 hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            {submitting ? "جارِ الحفظ..." : "حفظ"}
+            {submitting ? t("saving") : t("save")}
           </button>
           <ErrorText>{error}</ErrorText>
         </form>
       </Card>
 
       <Card>
-        <h2 className="font-bold text-lg mb-4">المصادر المفعّلة</h2>
+        <h2 className="font-bold text-lg mb-4">{t("activeSources")}</h2>
         {loading ? (
-          <p className="text-basira-cream-dim">جارِ التحميل...</p>
+          <p className="text-basira-cream-dim">{t("loadingDots")}</p>
         ) : sources.length === 0 ? (
-          <p className="text-basira-cream-dim">ما فيه مصادر بيانات مضافة بعد.</p>
+          <p className="text-basira-cream-dim">{t("noSources")}</p>
         ) : (
           <ul className="space-y-2">
             {sources.map((s) => (

@@ -21,10 +21,10 @@ class FinancialStatementOut(BaseModel):
     quarter: int
     revenue: float
     net_income: float
-    total_debt: float
+    total_debt: float | None
     total_equity: float
-    current_assets: float
-    current_liabilities: float
+    current_assets: float | None
+    current_liabilities: float | None
 
 
 class AssetSummaryOut(BaseModel):
@@ -38,6 +38,7 @@ class AssetSummaryOut(BaseModel):
     asset_type: str
     sector: str | None
     exchange: str | None
+    currency: str = "USD"
 
 
 class FinancialRatioOut(BaseModel):

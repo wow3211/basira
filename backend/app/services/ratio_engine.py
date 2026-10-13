@@ -121,9 +121,62 @@ def _net_profit_margin(revenue: float, net_income: float) -> RatioResult:
 
 def compute_ratios(statement) -> list[RatioResult]:
     """Takes a FinancialStatement (or anything with the same attribute
-    names) and returns the three ratios this engine currently supports."""
-    return [
-        _current_ratio(statement.current_assets, statement.current_liabilities),
-        _debt_to_equity(statement.total_debt, statement.total_equity),
-        _net_profit_margin(statement.revenue, statement.net_income),
-    ]
+    names) and returns the ratios this engine can compute from it. A ratio
+    whose inputs the provider didn't report (e.g. Saudi statements have no
+    current assets/liabilities) is skipped rather than guessed."""
+    results: list[RatioResult] = []
+    if statement.current_assets is not None and statement.current_liabilities is not None:
+        results.append(_current_ratio(statement.current_assets, statement.current_liabilities))
+    if statement.total_debt is not None:
+        results.append(_debt_to_equity(statement.total_debt, statement.total_equity))
+    results.append(_net_profit_margin(statement.revenue, statement.net_income))
+    return results
+
+
+_EXPLANATIONS_EN = {
+    ("Current Ratio", "High"): (
+        "The company holds fewer current assets than short-term obligations - it may struggle "
+        "to pay near-term debts if it suddenly needs cash."
+    ),
+    ("Current Ratio", "Medium"): (
+        "Liquidity is acceptable but not comfortable - current assets cover short-term "
+        "obligations, with only a limited safety margin."
+    ),
+    ("Current Ratio", "Low"): (
+        "The company has strong liquidity - its current assets comfortably cover its "
+        "short-term obligations."
+    ),
+    ("Debt-to-Equity", "Low"): (
+        "The company relies more on equity than debt to fund itself - a relatively healthy "
+        "level of borrowing."
+    ),
+    ("Debt-to-Equity", "Medium"): (
+        "The company uses a moderate amount of debt - acceptable, but worth watching if it grows."
+    ),
+    ("Debt-to-Equity", "High"): (
+        "The company relies heavily on debt compared with its equity - this raises financial "
+        "risk, especially when profits weaken or interest rates rise."
+    ),
+    ("Net Profit Margin", "High"): (
+        "Profit margin is weak (below 5% of revenue) - the company turns only a small share "
+        "of its sales into actual profit."
+    ),
+    ("Net Profit Margin", "Medium"): "Average profit margin - acceptable performance without a clear edge.",
+    ("Net Profit Margin", "Low"): (
+        "Strong profit margin (above 15% of revenue) - the company turns a large share of its "
+        "sales into profit, a good sign of operating efficiency."
+    ),
+}
+
+_NEGATIVE_EQUITY_EN = (
+    "Equity is zero or negative - a risky financial position; the company depends on debt far "
+    "more than on what it actually owns."
+)
+
+
+def explain_en(ratio_name: str, risk_label: str, value: float | None = None) -> str | None:
+    """English version of the plain-language explanation stored (in Arabic)
+    on FinancialRatio.explanation, chosen from the same ratio/risk tiers."""
+    if ratio_name == "Debt-to-Equity" and risk_label == "High" and value is not None and (value >= _VERY_HIGH or value == 0.0):
+        return _NEGATIVE_EQUITY_EN
+    return _EXPLANATIONS_EN.get((ratio_name, risk_label))
