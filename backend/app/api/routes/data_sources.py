@@ -26,8 +26,8 @@ def _validate_key(provider_name: str, api_key: str) -> bool:
         return av.ping(api_key)
     if normalized == "sahmk":
         return sahmk_client.ping(api_key)
-    if normalized in ("anthropic", "claude"):
-        return ai_analyst.ping(api_key)
+    if "anthropic" in normalized or "claude" in normalized or api_key.strip().startswith("sk-ant-"):
+        return ai_analyst.ping(api_key.strip())
     return True
 
 

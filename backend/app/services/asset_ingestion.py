@@ -89,10 +89,15 @@ def _resolve_api_key(db: Session, configured_key: str, provider: str = PROVIDER_
 def resolve_ai_key(db: Session) -> str | None:
     """Anthropic (Claude) key: Admin panel first (provider "Anthropic" or
     "Claude"), then ANTHROPIC_API_KEY in .env. None = AI features off."""
-    for name in ("anthropic", "claude"):
-        source = _find_data_source(db, name)
-        if source and source.api_key and source.status != "invalid":
-            return source.api_key
+    # Lenient on purpose: admins type the provider name freely ("Claude API",
+    # "Anthropic key", ...), and every Anthropic key starts with "sk-ant-".
+    for source in db.query(DataSource).all():
+        name = _normalize(source.provider_name)
+        key = (source.api_key or "").strip()
+        if not key or source.status == "invalid":
+            continue
+        if "anthropic" in name or "claude" in name or key.startswith("sk-ant-"):
+            return key
     return settings.anthropic_api_key or None
 
 

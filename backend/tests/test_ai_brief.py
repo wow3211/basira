@@ -67,3 +67,15 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
 
     second = client.get("/api/assets/AAPL/brief?lang=ar", headers=headers).json()
     assert second["cached"] is True and len(calls) == 1
+
+
+def test_ai_key_found_whatever_the_provider_name(client, monkeypatch):
+    from app.database import get_db
+    from app.main import app
+    from app.models.data_source import DataSource
+    from app.services.asset_ingestion import resolve_ai_key
+
+    db = next(app.dependency_overrides[get_db]())
+    db.add(DataSource(provider_name="Claude API", api_key=" sk-ant-123 ", endpoint_url="x", status="active"))
+    db.commit()
+    assert resolve_ai_key(db) == "sk-ant-123"
