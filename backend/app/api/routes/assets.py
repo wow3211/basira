@@ -6,6 +6,7 @@ from app.api.deps import get_current_user
 from app.config import settings
 from app.database import get_db
 from app.models.asset import Asset
+from app.models.company_insight import CompanyInsight
 from app.models.evidence import Evidence
 from app.models.financial_ratio import FinancialRatio
 from app.models.financial_statement import FinancialStatement
@@ -14,10 +15,17 @@ from app.models.price_record import PriceRecord
 from app.models.user import User
 from app.schemas.asset import AssetDetailOut, AssetSummaryOut, InvestmentThesisOut
 from app.services import alpha_vantage_client as av
-from app.services import symbol_lookup, xai_engine
+from app.services import ai_analyst, symbol_lookup, valuation_engine, xai_engine
+from app.services.news_engine import dedupe_rows
 from app.services.ratio_engine import explain_en
 from app.services import sahmk_client
-from app.services.asset_ingestion import IngestionError, _resolve_api_key, ingest_asset, ingest_saudi_asset
+from app.services.asset_ingestion import (
+    IngestionError,
+    _resolve_api_key,
+    ingest_asset,
+    ingest_saudi_asset,
+    resolve_ai_key,
+)
 
 router = APIRouter(prefix="/api/assets", tags=["assets"])
 
@@ -45,9 +53,10 @@ def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut
         db.query(NewsArticle)
         .filter(NewsArticle.asset_id == asset.id)
         .order_by(NewsArticle.publish_date.desc())
-        .limit(10)
+        .limit(40)
         .all()
     )
+    news_articles = dedupe_rows(news_articles, 10)
 
     # UC03 - (re)generate the XAI thesis card from the latest statement
     # every time the dashboard is loaded, so it never goes stale after a
@@ -89,9 +98,28 @@ def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut
                 for r in financial_ratios
             ]
 
+    insight = db.query(CompanyInsight).filter(CompanyInsight.asset_id == asset.id).first()
+    ceo = None
+    valuation = None
+    if insight is not None:
+        if insight.ceo_name:
+            ceo = {
+                "name": insight.ceo_name,
+                "name_ar": insight.ceo_name_ar,
+                "since": insight.ceo_since,
+                "source_url": insight.ceo_source_url,
+            }
+        if insight.fundamentals:
+            valuation = valuation_engine.assess(
+                prices[0].close_price if prices else None, insight.fundamentals, asset.sector
+            )
+
     return AssetDetailOut.model_validate(
         {
             **AssetSummaryOut.model_validate(asset).model_dump(),
+            "ceo": ceo,
+            "valuation": valuation,
+            "ai_available": resolve_ai_key(db) is not None,
             "prices": prices,
             "financial_statements": statements,
             "financial_ratios": financial_ratios,
@@ -193,3 +221,25 @@ def refresh_asset(
     except IngestionError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     return _asset_detail(db, asset, lang)
+
+
+@router.get("/{ticker}/brief")
+def get_ai_brief(
+    ticker: str,
+    response: Response,
+    lang: str = "ar",
+    force: bool = False,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """AI company brief (Claude): value drivers, plans, current challenges and
+    a plain reading of the fair value - every point cites its source. Cached
+    per language; `force=true` rewrites it. `available=false` means no
+    Anthropic key is configured yet."""
+    from app.services.brief_service import get_brief
+
+    response.headers["Cache-Control"] = "no-store"
+    asset = db.query(Asset).filter(Asset.ticker == sahmk_client.canonical_ticker(ticker)).first()
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"'{ticker}' isn't in our database yet.")
+    return get_brief(db, asset, lang, force)

@@ -45,3 +45,13 @@ export async function getOrFetchAsset(ticker, lang = "ar") {
     throw error;
   }
 }
+
+// AI company brief (Claude). Cached on the server per language; `force`
+// asks for a fresh one. Returns { available, brief, cached, error? }.
+export async function getBrief(ticker, lang = "ar", force = false) {
+  const { data } = await apiClient.get(`/api/assets/${encodeURIComponent(ticker)}/brief`, {
+    params: { lang, force },
+    timeout: 120000,
+  });
+  return data;
+}

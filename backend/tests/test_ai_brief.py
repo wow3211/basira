@@ -1,0 +1,69 @@
+"""AI brief: citations are enforced, the brief is cached, and the feature is
+simply 'unavailable' (not an error) when no Anthropic key is configured."""
+from sqlalchemy import create_engine, text
+
+from app.services import ai_analyst
+from tests.test_assets import FAKE_NEWS_MIXED, _register_and_login, _stub_alpha_vantage
+
+
+def test_clean_brief_drops_unsupported_points():
+    raw = {
+        "summary": "S",
+        "value_drivers": [{"text": "Profit grew", "sources": ["F"]}, {"text": "Made up", "sources": ["N99"]}],
+        "future_plans": [{"text": "New plant", "sources": ["N1"]}, {"text": "Only numbers", "sources": ["F"]}],
+        "challenges": [{"text": "No source", "sources": []}],
+        "valuation_view": "V text",
+    }
+    brief = ai_analyst.clean_brief(raw, {"P", "F", "V", "N1"})
+    assert [p["text"] for p in brief["value_drivers"]] == ["Profit grew"]
+    assert [p["text"] for p in brief["future_plans"]] == ["New plant"]
+    assert brief["challenges"] == []
+    assert brief["valuation_view"] == "V text"
+
+
+def test_brief_unavailable_without_key(client, monkeypatch):
+    _stub_alpha_vantage(monkeypatch, news=FAKE_NEWS_MIXED)
+    headers = {"Authorization": f"Bearer {_register_and_login(client, 'ai1@example.com')}"}
+    detail = client.post("/api/assets/AAPL/refresh", headers=headers).json()
+    assert detail["ai_available"] is False
+    assert client.get("/api/assets/AAPL/brief", headers=headers).json() == {"available": False, "brief": None}
+
+
+def test_brief_generated_with_sources_then_cached(client, monkeypatch):
+    _stub_alpha_vantage(monkeypatch, news=FAKE_NEWS_MIXED)
+    monkeypatch.setattr(ai_analyst, "ping", lambda key: True)
+    email = "aiadmin@example.com"
+    token = _register_and_login(client, email)
+    engine = create_engine("sqlite:///./test_basira.db")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE users SET role = 'admin' WHERE email = :e"), {"e": email})
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.post(
+        "/api/admin/data-sources",
+        json={"provider_name": "Anthropic", "api_key": "sk-test", "endpoint_url": "https://api.anthropic.com"},
+        headers=headers,
+    ).status_code == 201
+    client.post("/api/assets/AAPL/refresh", headers=headers)
+
+    calls = []
+
+    def fake_call(api_key, model, system, user, tool, max_tokens):
+        calls.append(user)
+        assert "[N1]" in user and "[F]" in user  # grounded context was sent
+        return {
+            "summary": "ملخص",
+            "value_drivers": [{"text": "نمو الأرباح", "sources": ["F", "N1"]}],
+            "future_plans": [{"text": "خطة", "sources": ["N1"]}],
+            "challenges": [{"text": "تحقيق تنظيمي", "sources": ["N2"]}, {"text": "مختلق", "sources": ["N42"]}],
+            "valuation_view": "",
+        }
+
+    monkeypatch.setattr(ai_analyst, "_call_tool", fake_call)
+    first = client.get("/api/assets/AAPL/brief?lang=ar", headers=headers).json()
+    assert first["available"] and first["cached"] is False
+    brief = first["brief"]
+    assert [c["text"] for c in brief["challenges"]] == ["تحقيق تنظيمي"]
+    assert brief["sources"]["N1"]["url"].startswith("https://example.com/")
+
+    second = client.get("/api/assets/AAPL/brief?lang=ar", headers=headers).json()
+    assert second["cached"] is True and len(calls) == 1

@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 import PriceChart from "../components/PriceChart";
+import FairValueCard from "../components/FairValueCard";
+import AIBriefCard from "../components/AIBriefCard";
 import { getAsset, getOrFetchAsset, refreshAsset, resolveSymbol } from "../api/assets";
 import { useLang } from "../i18n/LanguageContext";
 import { formatMoney } from "../utils/money";
@@ -80,6 +82,7 @@ export default function Dashboard() {
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState([]);
   const suppressSuggest = useRef(false);
+  const inflightSearch = useRef("");
   const [asset, setAsset] = useState(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -168,6 +171,10 @@ export default function Dashboard() {
   // treating the text itself as a ticker, so unlisted tickers still work.
   async function runSearch(input, { resolve = true } = {}) {
     if (!input) return;
+    // React StrictMode (dev) runs effects twice; never fire the same search
+    // twice in parallel - it would double the provider calls.
+    if (inflightSearch.current === input) return;
+    inflightSearch.current = input;
 
     setLoading(true);
     setError("");
@@ -192,6 +199,7 @@ export default function Dashboard() {
       setError(unknownName ? t("notFoundTicker") : _describeError(err));
     } finally {
       setLoading(false);
+      inflightSearch.current = "";
     }
   }
 
@@ -317,6 +325,73 @@ export default function Dashboard() {
               transition={{ duration: 0.4 }}
               className="space-y-6"
             >
+              <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-6 sm:p-8 space-y-5">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <h2 className="text-3xl font-black tracking-tight" dir="ltr">{asset.asset_name || asset.ticker}</h2>
+                      <span dir="ltr" className="px-2.5 py-1 rounded-lg bg-basira-cream/10 text-sm font-bold">{asset.ticker}</span>
+                    </div>
+                    <p className="text-sm text-basira-cream-dim/70 mt-1">
+                      {[asset.sector, asset.exchange].filter(Boolean).join(" · ") || "—"}
+                    </p>
+                    {asset.ceo && (
+                      <p className="text-sm text-basira-cream-dim mt-1.5">
+                        {t("ceoLabel")}{" "}
+                        <span className="font-bold text-basira-cream" dir="auto">
+                          {lang === "ar" && asset.ceo.name_ar ? asset.ceo.name_ar : asset.ceo.name}
+                        </span>
+                        {asset.ceo.since && <span> · {t("ceoSince", { year: asset.ceo.since })}</span>}
+                        {asset.ceo.source_url && (
+                          <a href={asset.ceo.source_url} target="_blank" rel="noopener noreferrer" className="ms-2 text-xs text-basira-gold hover:underline">
+                            {t("ceoSource")}
+                          </a>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleToggleWatch}
+                      disabled={watchBusy}
+                      title={watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
+                      aria-label={watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
+                      aria-pressed={watched.has(asset.ticker)}
+                      className={`w-11 h-11 rounded-xl border grid place-items-center transition-all disabled:opacity-50 hover:-translate-y-0.5 ${
+                        watched.has(asset.ticker)
+                          ? "border-yellow-400/40 text-yellow-300 bg-yellow-500/10"
+                          : "border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10"
+                      }`}
+                    >
+                      <StarIcon filled={watched.has(asset.ticker)} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleForceRefresh}
+                      disabled={refreshing}
+                      title={t("refreshTitle")}
+                      aria-label={t("refresh")}
+                      className="w-11 h-11 rounded-xl border border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10 grid place-items-center transition-colors disabled:opacity-50"
+                    >
+                      <RefreshIcon spinning={refreshing} />
+                    </button>
+                  </div>
+                </div>
+
+                {latestPrice && (
+                  <div dir="ltr" className="flex items-baseline gap-3 flex-wrap">
+                    <span className="text-5xl font-black tracking-tight">{formatNumber(latestPrice.close_price)}</span>
+                    <span className="text-lg text-basira-cream-dim font-semibold">{asset.currency || "USD"}</span>
+                    {dayChange !== null && (
+                      <span className={`text-base font-bold ${dayChange >= 0 ? "text-green-400" : "text-red-400"}`}>
+                        {dayChange >= 0 ? "▲" : "▼"} {Math.abs(dayChange).toFixed(2)}%
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* UC03 - XAI Investment Thesis card, shown at the top of the
                   dashboard per the report's spec (Requirement: "Beginner
                   Investors 01"). */}
@@ -372,57 +447,13 @@ export default function Dashboard() {
                 )
               )}
 
-              <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8 space-y-6">
-                <div className="flex items-start justify-between gap-4 flex-wrap">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h2 className="text-3xl font-black tracking-tight" dir="ltr">{asset.asset_name || asset.ticker}</h2>
-                      <span dir="ltr" className="px-2.5 py-1 rounded-lg bg-basira-cream/10 text-sm font-bold">{asset.ticker}</span>
-                    </div>
-                    <p className="text-sm text-basira-cream-dim/70 mt-1">
-                      {[asset.sector, asset.exchange].filter(Boolean).join(" · ") || "—"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleToggleWatch}
-                      disabled={watchBusy}
-                      title={watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
-                      aria-label={watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
-                      aria-pressed={watched.has(asset.ticker)}
-                      className={`w-11 h-11 rounded-xl border grid place-items-center transition-all disabled:opacity-50 hover:-translate-y-0.5 ${
-                        watched.has(asset.ticker)
-                          ? "border-yellow-400/40 text-yellow-300 bg-yellow-500/10"
-                          : "border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10"
-                      }`}
-                    >
-                      <StarIcon filled={watched.has(asset.ticker)} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleForceRefresh}
-                      disabled={refreshing}
-                      title={t("refreshTitle")}
-                      aria-label={t("refresh")}
-                      className="w-11 h-11 rounded-xl border border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10 grid place-items-center transition-colors disabled:opacity-50"
-                    >
-                      <RefreshIcon spinning={refreshing} />
-                    </button>
-                  </div>
-                </div>
+              <AIBriefCard ticker={asset.ticker} available={asset.ai_available} />
 
+              <FairValueCard valuation={asset.valuation} currency={asset.currency} />
+
+              <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8 space-y-6">
                 {latestPrice ? (
                   <>
-                  <div dir="ltr" className="flex items-baseline gap-3 flex-wrap">
-                    <span className="text-5xl font-black tracking-tight">{formatNumber(latestPrice.close_price)}</span>
-                    <span className="text-lg text-basira-cream-dim font-semibold">{asset.currency || "USD"}</span>
-                    {dayChange !== null && (
-                      <span className={`text-base font-bold ${dayChange >= 0 ? "text-green-400" : "text-red-400"}`}>
-                        {dayChange >= 0 ? "▲" : "▼"} {Math.abs(dayChange).toFixed(2)}%
-                      </span>
-                    )}
-                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <Stat label={t("high")} value={formatMoney(latestPrice.high_price, asset.currency)} />
                     <Stat label={t("low")} value={formatMoney(latestPrice.low_price, asset.currency)} />
@@ -491,15 +522,16 @@ export default function Dashboard() {
                             className="block rounded-xl bg-basira-navy px-4 py-3 hover:bg-basira-navy/70 transition-colors"
                           >
                             <div className="flex items-start justify-between gap-3 mb-1.5">
-                              <span dir="ltr" className="block text-right font-semibold text-sm leading-relaxed">{article.headline}</span>
+                              <span dir="auto" className="block font-semibold text-sm leading-relaxed">{article.headline}</span>
                               <span
                                 className={`shrink-0 text-xs px-2.5 py-1 rounded-full border font-semibold ${display.className}`}
                               >
                                 {t(display.labelKey)}
                               </span>
                             </div>
-                            <p className="text-xs text-basira-cream-dim/70" dir="ltr">
+                            <p className="text-xs text-basira-cream-dim/70" dir="auto">
                               {article.source} · {formatNewsDate(article.publish_date)}
+                              {article.sentiment_method === "ai" && <span className="ms-2 text-basira-gold">✦ {t("newsAiScored")}</span>}
                             </p>
                           </a>
                         );

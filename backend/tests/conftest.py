@@ -35,3 +35,17 @@ def client():
     app.dependency_overrides.clear()
     if os.path.exists("test_basira.db"):
         os.remove("test_basira.db")
+
+
+@pytest.fixture(autouse=True)
+def _no_extra_network(monkeypatch):
+    """The newer optional sources (cash flow, Wikidata CEO, Saudi news feed,
+    Claude) must never reach the network in tests; individual tests replace
+    these stubs when they want to exercise them."""
+    from app.config import settings
+    from app.services import alpha_vantage_client, news_feed_client, wikidata_client
+
+    monkeypatch.setattr(alpha_vantage_client, "get_cash_flow_history", lambda symbol, key, years=4: [])
+    monkeypatch.setattr(wikidata_client, "get_ceo", lambda ticker: None)
+    monkeypatch.setattr(news_feed_client, "fetch_saudi_news", lambda name_ar, name_en, code, limit=20: [])
+    monkeypatch.setattr(settings, "anthropic_api_key", "")

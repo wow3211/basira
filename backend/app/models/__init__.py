@@ -10,3 +10,4 @@ from app.models.financial_ratio import FinancialRatio  # noqa: F401
 from app.models.investment_thesis_card import InvestmentThesisCard  # noqa: F401
 from app.models.evidence import Evidence  # noqa: F401
 from app.models.watchlist import Watchlist, WatchlistItem  # noqa: F401
+from app.models.company_insight import CompanyInsight  # noqa: F401

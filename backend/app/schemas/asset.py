@@ -64,6 +64,9 @@ class NewsArticleOut(BaseModel):
     url: str
     publish_date: datetime
     sentiment_score: float | None
+    relevance_score: float | None = None
+    language: str | None = None
+    sentiment_method: str | None = None
 
 
 class InvestmentThesisOut(BaseModel):
@@ -79,6 +82,34 @@ class InvestmentThesisOut(BaseModel):
     risks: list[str]
 
 
+class CeoOut(BaseModel):
+    name: str
+    name_ar: str | None = None
+    since: str | None = None
+    source_url: str | None = None
+
+
+class ValuationMethodOut(BaseModel):
+    key: str  # graham | epv | dcf
+    value: float | None
+    skipped: str | None = None
+    inputs: dict = {}
+
+
+class ValuationOut(BaseModel):
+    """Fair value from reported financials (valuation_engine.py)."""
+
+    methods: list[ValuationMethodOut]
+    low: float | None
+    high: float | None
+    mid: float | None
+    price: float | None
+    verdict: str  # undervalued | fair | overvalued | insufficient_data | unknown
+    gap_pct: float | None
+    analyst_target: float | None
+    target_gap_pct: float | None
+
+
 class AssetDetailOut(AssetSummaryOut):
     """Full shape for the asset detail page: profile + recent prices +
     latest financial statement + the computed ratios and XAI thesis card for
@@ -89,3 +120,6 @@ class AssetDetailOut(AssetSummaryOut):
     financial_ratios: list[FinancialRatioOut] = []
     news_articles: list[NewsArticleOut] = []
     investment_thesis: InvestmentThesisOut | None = None
+    ceo: CeoOut | None = None
+    valuation: ValuationOut | None = None
+    ai_available: bool = False

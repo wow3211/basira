@@ -2,7 +2,7 @@
 Vantage calls are monkeypatched so the suite never touches the network or a
 real API key, same approach as test_data_sources.py."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.config import settings
 from app.services import asset_ingestion
@@ -199,33 +199,36 @@ def test_get_without_financial_statement_has_no_thesis_card(client, monkeypatch)
 
 # --- UC03 (news-sentiment half) -------------------------------------------
 
+# Relative dates: articles older than 90 days are filtered out as stale.
+_RECENT = datetime.utcnow().replace(microsecond=0)
+
 FAKE_NEWS_MIXED = [
     {
         "headline": "AAPL beats earnings expectations, raises guidance",
         "source": "Reuters",
         "url": "https://example.com/aapl-beats",
-        "publish_date": datetime(2026, 1, 5, 9, 30),
+        "publish_date": _RECENT - timedelta(days=1),
         "sentiment_score": 0.42,  # bullish -> strength
     },
     {
         "headline": "Regulators open new antitrust probe into AAPL",
         "source": "Bloomberg",
         "url": "https://example.com/aapl-probe",
-        "publish_date": datetime(2026, 1, 4, 14, 0),
+        "publish_date": _RECENT - timedelta(days=2),
         "sentiment_score": -0.50,  # bearish -> risk
     },
     {
         "headline": "AAPL holds annual shareholder meeting",
         "source": "AP",
         "url": "https://example.com/aapl-meeting",
-        "publish_date": datetime(2026, 1, 3, 11, 0),
+        "publish_date": _RECENT - timedelta(days=3),
         "sentiment_score": 0.02,  # neutral -> no evidence bullet
     },
     {
         "headline": "AAPL mentioned in industry roundup",
         "source": "Wire",
         "url": "https://example.com/aapl-roundup",
-        "publish_date": datetime(2026, 1, 2, 8, 0),
+        "publish_date": _RECENT - timedelta(days=4),
         "sentiment_score": None,  # unscored -> no evidence bullet
     },
 ]

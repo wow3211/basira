@@ -1,0 +1,134 @@
+"""Builds (or returns the cached) AI company brief for one asset.
+
+The brief is cached per language on CompanyInsight and only regenerated when
+the company's data was refreshed after it was written - so opening the same
+stock again costs nothing, and the cost (~2-3 US cents per brief) is only paid
+when there is something new to read.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models.asset import Asset
+from app.models.company_insight import CompanyInsight
+from app.models.financial_statement import FinancialStatement
+from app.models.news_article import NewsArticle
+from app.models.price_record import PriceRecord
+from app.services import ai_analyst, valuation_engine
+from app.services.asset_ingestion import resolve_ai_key
+from app.services.news_engine import dedupe_rows
+from app.services.ratio_engine import compute_ratios
+
+
+def get_brief(db: Session, asset: Asset, lang: str, force: bool = False) -> dict:
+    lang = "en" if lang == "en" else "ar"
+    api_key = resolve_ai_key(db)
+    if not api_key:
+        return {"available": False, "brief": None}
+
+    insight = db.query(CompanyInsight).filter(CompanyInsight.asset_id == asset.id).first()
+    if insight is None:
+        insight = CompanyInsight(asset_id=asset.id)
+        db.add(insight)
+        db.flush()
+
+    cached = (insight.ai_brief or {}).get(lang)
+    data_stamp = insight.data_updated_at.isoformat(timespec="seconds") if insight.data_updated_at else ""
+    if cached and not force and (cached.get("generated_at") or "") >= data_stamp:
+        return {"available": True, "brief": cached, "cached": True}
+
+    context, valid_ids, sources = _context(db, asset, insight)
+    try:
+        brief = ai_analyst.generate_brief(api_key, lang, context, valid_ids, model=settings.anthropic_model)
+    except ai_analyst.AIError as exc:
+        return {"available": True, "brief": cached, "cached": bool(cached), "error": str(exc)}
+
+    brief["sources"] = sources
+    insight.ai_brief = {**(insight.ai_brief or {}), lang: brief}  # new dict so the JSON change is saved
+    db.commit()
+    return {"available": True, "brief": brief, "cached": False}
+
+
+def _context(db: Session, asset: Asset, insight: CompanyInsight):
+    prices = (
+        db.query(PriceRecord).filter(PriceRecord.asset_id == asset.id).order_by(PriceRecord.date.desc()).limit(30).all()
+    )
+    price = None
+    if prices:
+        oldest = prices[-1].close_price
+        price = {
+            "close": prices[0].close_price,
+            "date": prices[0].date.isoformat(),
+            "change_30d_pct": (prices[0].close_price - oldest) / oldest * 100 if oldest else None,
+        }
+
+    statement_row = (
+        db.query(FinancialStatement)
+        .filter(FinancialStatement.asset_id == asset.id)
+        .order_by(FinancialStatement.year.desc(), FinancialStatement.quarter.desc())
+        .first()
+    )
+    statement, ratios = None, []
+    if statement_row is not None:
+        period = f"FY{statement_row.year}" if asset.currency == "SAR" else f"Q{statement_row.quarter} {statement_row.year}"
+        statement = {
+            "period": period,
+            "revenue": statement_row.revenue,
+            "net_income": statement_row.net_income,
+            "total_debt": statement_row.total_debt,
+            "total_equity": statement_row.total_equity,
+        }
+        ratios = [
+            {"ratio_name": r.ratio_name, "value": r.value, "risk_label": r.risk_label}
+            for r in compute_ratios(statement_row)
+        ]
+
+    fundamentals = insight.fundamentals or {}
+    valuation = (
+        valuation_engine.assess(price["close"] if price else None, fundamentals, asset.sector) if fundamentals else None
+    )
+
+    rows = (
+        db.query(NewsArticle).filter(NewsArticle.asset_id == asset.id).order_by(NewsArticle.publish_date.desc()).limit(40).all()
+    )
+    articles = [
+        {
+            "headline": a.headline,
+            "source": a.source,
+            "url": a.url,
+            "publish_date": a.publish_date,
+            "sentiment_score": a.sentiment_score,
+            "summary": a.summary,
+        }
+        for a in dedupe_rows(rows, 10)
+    ]
+
+    company = {
+        "name": asset.asset_name,
+        "ticker": asset.ticker,
+        "sector": asset.sector,
+        "industry": getattr(asset, "industry", None),
+        "exchange": asset.exchange,
+        "currency": asset.currency,
+        "description": insight.description,
+        "ceo": insight.ceo_name,
+        "fundamentals": fundamentals,
+    }
+    context, valid_ids = ai_analyst.build_context(company, statement, ratios, valuation, articles, price)
+
+    sources = {"P": {"type": "profile"}}
+    if statement:
+        sources["F"] = {"type": "financials", "period": statement["period"]}
+    if "V" in valid_ids:
+        sources["V"] = {"type": "valuation"}
+    for i, art in enumerate(articles, start=1):
+        sources[f"N{i}"] = {
+            "type": "news",
+            "headline": art["headline"],
+            "url": art["url"],
+            "source": art["source"],
+            "date": art["publish_date"].date().isoformat(),
+        }
+    return context, valid_ids, sources

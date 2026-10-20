@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     alpha_vantage_api_key: str = ""
     sahmk_api_key: str = ""  # Saudi (Tadawul) market data - see services/sahmk_client.py
     yahoo_finance_api_key: str = ""
+    # Claude (Anthropic) - powers the AI company brief and Arabic news scoring.
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-sonnet-5-5"
 
     # Comma-separated list in .env, e.g. FRONTEND_ORIGINS=http://localhost:5173,https://basira.example.com
     frontend_origins_raw: str = Field(default="http://localhost:5173", alias="FRONTEND_ORIGINS")

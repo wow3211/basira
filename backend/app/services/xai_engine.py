@@ -24,7 +24,7 @@ from app.models.financial_ratio import FinancialRatio
 from app.models.financial_statement import FinancialStatement
 from app.models.investment_thesis_card import InvestmentThesisCard
 from app.models.news_article import NewsArticle
-from app.services.news_engine import classify_sentiment
+from app.services.news_engine import classify_sentiment, dedupe_rows
 from app.services.ratio_engine import compute_ratios
 
 _RISK_RANK = {"Low": 0, "Medium": 1, "High": 2}
@@ -108,9 +108,11 @@ def generate_thesis(db: Session, asset_id: str) -> InvestmentThesisCard | None:
         db.query(NewsArticle)
         .filter(NewsArticle.asset_id == asset_id)
         .order_by(NewsArticle.publish_date.desc())
-        .limit(_MAX_NEWS_EVIDENCE)
+        .limit(_MAX_NEWS_EVIDENCE * 4)
         .all()
     )
+    # Same story syndicated to several sites must count once, not three times.
+    recent_articles = dedupe_rows(recent_articles, _MAX_NEWS_EVIDENCE)
     for article in recent_articles:
         category = classify_sentiment(article.sentiment_score)
         if category is None:

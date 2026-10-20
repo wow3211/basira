@@ -9,13 +9,21 @@ from datetime import date as date_type, datetime
 
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models.asset import Asset, Stock
+from app.models.company_insight import CompanyInsight
 from app.models.data_source import DataSource
 from app.models.financial_statement import FinancialStatement
 from app.models.news_article import NewsArticle
 from app.models.price_record import PriceRecord
+from app.services import ai_analyst
 from app.services import alpha_vantage_client as av
+from app.services import news_feed_client
 from app.services import sahmk_client as sahmk
+from app.services import wikidata_client
+from app.services.news_engine import select_articles
+
+CEO_RECHECK_DAYS = 30
 
 PROVIDER_NAME = "alpha_vantage"
 SAHMK_PROVIDER_NAME = "sahmk"
@@ -76,6 +84,85 @@ def _resolve_api_key(db: Session, configured_key: str, provider: str = PROVIDER_
         "No Alpha Vantage API key configured. Add one from the Admin panel "
         "(API keys tab) or set ALPHA_VANTAGE_API_KEY in backend/.env."
     )
+
+
+def resolve_ai_key(db: Session) -> str | None:
+    """Anthropic (Claude) key: Admin panel first (provider "Anthropic" or
+    "Claude"), then ANTHROPIC_API_KEY in .env. None = AI features off."""
+    for name in ("anthropic", "claude"):
+        source = _find_data_source(db, name)
+        if source and source.api_key and source.status != "invalid":
+            return source.api_key
+    return settings.anthropic_api_key or None
+
+
+def _get_insight(db: Session, asset: Asset) -> CompanyInsight:
+    insight = db.query(CompanyInsight).filter(CompanyInsight.asset_id == asset.id).first()
+    if insight is None:
+        insight = CompanyInsight(asset_id=asset.id)
+        db.add(insight)
+        db.flush()
+    return insight
+
+
+def _update_insight(db: Session, asset: Asset, fundamentals: dict, description: str | None) -> None:
+    """Stores the valuation inputs and, at most once a month, looks up the CEO.
+    The CEO lookup is best-effort: if Wikidata is down we keep what we had."""
+    insight = _get_insight(db, asset)
+    insight.fundamentals = {k: v for k, v in fundamentals.items() if v is not None}
+    if description:
+        insight.description = description[:4000]
+    insight.data_updated_at = datetime.utcnow()
+
+    stale = insight.ceo_checked_at is None or (datetime.utcnow() - insight.ceo_checked_at).days >= CEO_RECHECK_DAYS
+    if stale:
+        try:
+            ceo = wikidata_client.get_ceo(asset.ticker)
+        except wikidata_client.WikidataError:
+            ceo = "error"
+        if ceo != "error":
+            insight.ceo_checked_at = datetime.utcnow()
+            if ceo:
+                insight.ceo_name = ceo["name"]
+                insight.ceo_name_ar = ceo.get("name_ar")
+                insight.ceo_since = ceo.get("since")
+                insight.ceo_source_url = ceo.get("company_url")
+    db.commit()
+
+
+def _upsert_news(db: Session, asset: Asset, items: list[dict], data_source_id: str | None, method: str) -> None:
+    """Upsert by URL so re-refreshing never duplicates an article; the
+    caller has already deduped/filtered the batch with select_articles()."""
+    for item in items:
+        existing = (
+            db.query(NewsArticle)
+            .filter(NewsArticle.asset_id == asset.id, NewsArticle.url == item["url"])
+            .first()
+        )
+        fields = {
+            "sentiment_score": item.get("sentiment_score"),
+            "relevance_score": item.get("relevance_score"),
+            "summary": item.get("summary"),
+            "language": item.get("language"),
+            "sentiment_method": method if item.get("sentiment_score") is not None else None,
+        }
+        if existing:
+            for key, value in fields.items():
+                setattr(existing, key, value)
+            existing.data_source_id = data_source_id
+        else:
+            db.add(
+                NewsArticle(
+                    asset_id=asset.id,
+                    headline=item["headline"][:500],
+                    source=item["source"][:120],
+                    url=item["url"][:1000],
+                    publish_date=item["publish_date"],
+                    data_source_id=data_source_id,
+                    **fields,
+                )
+            )
+    db.commit()
 
 
 def _upsert_prices(db: Session, asset: Asset, prices: list[dict], data_source: DataSource) -> None:
@@ -158,9 +245,14 @@ def ingest_asset(db: Session, ticker: str, configured_key: str) -> Asset:
     # a user who's already spent that budget on price/financials shouldn't
     # get a 502 just because there's no quota left for the news call too.
     try:
-        news_items = av.get_news_sentiment(ticker, api_key)
+        news_items = select_articles(av.get_news_sentiment(ticker, api_key))
     except av.AlphaVantageError:
         news_items = []
+    # Free-cash-flow history for the DCF fair-value method - optional too.
+    try:
+        cash_flows = av.get_cash_flow_history(ticker, api_key)
+    except av.AlphaVantageError:
+        cash_flows = []
 
     data_source = _get_or_create_data_source(db, api_key)
 
@@ -188,32 +280,26 @@ def ingest_asset(db: Session, ticker: str, configured_key: str) -> Asset:
     _upsert_prices(db, asset, prices, data_source)
     _upsert_statement(db, asset, financials, data_source)
 
-    for item in news_items:
-        # Upsert by URL (a given article's URL is effectively its natural
-        # key) so re-refreshing doesn't duplicate the same headline every
-        # time it's still in Alpha Vantage's "latest" window.
-        existing_article = (
-            db.query(NewsArticle)
-            .filter(NewsArticle.asset_id == asset.id, NewsArticle.url == item["url"])
-            .first()
-        )
-        if existing_article:
-            existing_article.sentiment_score = item["sentiment_score"]
-            existing_article.data_source_id = data_source.id
-        else:
-            db.add(
-                NewsArticle(
-                    asset_id=asset.id,
-                    headline=item["headline"],
-                    source=item["source"],
-                    url=item["url"],
-                    publish_date=item["publish_date"],
-                    sentiment_score=item["sentiment_score"],
-                    data_source_id=data_source.id,
-                )
-            )
-
-    db.commit()
+    _upsert_news(db, asset, news_items, data_source.id, "provider")
+    _update_insight(
+        db,
+        asset,
+        {
+            "eps": overview.get("eps"),
+            "book_value_per_share": overview.get("book_value_per_share"),
+            "analyst_target_price": overview.get("analyst_target_price"),
+            "pe_ratio": overview.get("pe_ratio"),
+            "dividend_per_share": overview.get("dividend_per_share"),
+            "revenue_ttm": overview.get("revenue_ttm"),
+            "revenue_growth_yoy": overview.get("revenue_growth_yoy"),
+            "earnings_growth_yoy": overview.get("earnings_growth_yoy"),
+            "shares_outstanding": overview.get("shares_outstanding"),
+            "cash": (financials or {}).get("cash"),
+            "interest_bearing_debt": (financials or {}).get("interest_bearing_debt"),
+            "cash_flow_history": cash_flows or None,
+        },
+        overview.get("description"),
+    )
     db.refresh(asset)
     return asset
 
@@ -300,7 +386,61 @@ def ingest_saudi_asset(db: Session, ticker: str, configured_key: str) -> Asset:
         )
     _upsert_prices(db, asset, bars, data_source)
     _upsert_statement(db, asset, financials, data_source)
-
     db.commit()
+
+    name_ar = quote.get("name") or company.get("name")
+    _ingest_saudi_news(db, asset, name_ar, quote.get("name_en") or company.get("name_en"), code)
+
+    fund = company.get("fundamentals") or {}
+    share_count = float(shares) if shares else None
+    net_income = (financials or {}).get("net_income")
+    equity = (financials or {}).get("total_equity")
+    _update_insight(
+        db,
+        asset,
+        {
+            "eps": _num(fund.get("eps")) or (net_income / share_count if net_income is not None and share_count else None),
+            "book_value_per_share": _num(fund.get("book_value_per_share") or fund.get("book_value"))
+            or (equity / share_count if equity is not None and share_count else None),
+            "pe_ratio": _num(fund.get("pe_ratio") or fund.get("pe")),
+            "dividend_per_share": _num(fund.get("dividend_per_share")),
+            "shares_outstanding": share_count,
+            "cash": (financials or {}).get("cash"),
+            "interest_bearing_debt": (financials or {}).get("interest_bearing_debt"),
+            "cash_flow_history": (financials or {}).get("cash_flow_history") or None,
+            "name_ar": name_ar,
+        },
+        company.get("description") or company.get("description_en"),
+    )
     db.refresh(asset)
     return asset
+
+
+def _num(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _ingest_saudi_news(db: Session, asset: Asset, name_ar: str | None, name_en: str | None, code: str) -> None:
+    """Arabic headlines from the news feed; scored by Claude when a key is
+    configured (irrelevant ones dropped), otherwise stored unscored."""
+    try:
+        items = news_feed_client.fetch_saudi_news(name_ar, name_en, code)
+    except news_feed_client.NewsFeedError:
+        return
+    method = "ai"
+    ai_key = resolve_ai_key(db)
+    if ai_key and items:
+        try:
+            scores = ai_analyst.score_headlines(ai_key, name_en or name_ar or code, [i["headline"] for i in items])
+            by_id = {s["id"]: s for s in scores}
+            for idx, item in enumerate(items):
+                if idx in by_id:
+                    item["relevance_score"] = by_id[idx]["relevance"]
+                    item["sentiment_score"] = by_id[idx]["sentiment"]
+            items = [i for i in items if i["relevance_score"] is None or i["relevance_score"] >= av.MIN_RELEVANCE]
+        except ai_analyst.AIError:
+            pass
+    _upsert_news(db, asset, select_articles(items), None, method)

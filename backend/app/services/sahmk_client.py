@@ -142,5 +142,36 @@ def get_latest_financials(code: str, api_key: str) -> dict | None:
             "total_equity": float(equity),
             "current_assets": None,
             "current_liabilities": None,
+            # Extra inputs for the fair-value engine, read when Sahmk provides
+            # them (field names vary by plan, so every one is optional).
+            "cash": _first_number(balance, "cash_and_cash_equivalents", "cash_and_equivalents", "cash"),
+            "interest_bearing_debt": _first_number(balance, "total_debt"),
+            "cash_flow_history": _cash_flow_history(data),
         }
     return None
+
+
+def _first_number(row: dict, *keys: str) -> float | None:
+    for key in keys:
+        value = row.get(key)
+        if value is not None:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _cash_flow_history(data: dict) -> list[dict]:
+    rows = data.get("cash_flows") or data.get("cash_flow_statements") or data.get("cash_flow") or []
+    history = []
+    for row in sorted(rows, key=lambda r: r.get("report_date") or "", reverse=True)[:4]:
+        fcf = _first_number(row, "free_cash_flow")
+        if fcf is None:
+            ocf = _first_number(row, "operating_cash_flow", "net_cash_from_operating_activities")
+            capex = _first_number(row, "capital_expenditure", "capital_expenditures")
+            if ocf is None:
+                continue
+            fcf = ocf - abs(capex or 0.0)
+        history.append({"year": (row.get("report_date") or "")[:4], "free_cash_flow": fcf})
+    return history

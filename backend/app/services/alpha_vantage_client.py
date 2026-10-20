@@ -77,6 +77,17 @@ def get_company_overview(symbol: str, api_key: str) -> dict:
         "exchange": data.get("Exchange") or None,
         "industry": data.get("Industry") or None,
         "shares_outstanding": _to_int(data.get("SharesOutstanding")),
+        # Extra fundamentals for the fair-value engine and the AI brief. All
+        # optional: Alpha Vantage reports "None"/"-" for missing values.
+        "description": data.get("Description") or None,
+        "eps": _to_float_or_none(data.get("EPS")),
+        "book_value_per_share": _to_float_or_none(data.get("BookValue")),
+        "analyst_target_price": _to_float_or_none(data.get("AnalystTargetPrice")),
+        "pe_ratio": _to_float_or_none(data.get("PERatio")),
+        "dividend_per_share": _to_float_or_none(data.get("DividendPerShare")),
+        "revenue_ttm": _to_float_or_none(data.get("RevenueTTM")),
+        "revenue_growth_yoy": _to_float_or_none(data.get("QuarterlyRevenueGrowthYOY")),
+        "earnings_growth_yoy": _to_float_or_none(data.get("QuarterlyEarningsGrowthYOY")),
     }
 
 
@@ -135,48 +146,102 @@ def get_latest_quarterly_financials(symbol: str, api_key: str) -> dict | None:
         "total_equity": _to_float(balance.get("totalShareholderEquity")),
         "current_assets": _to_float(balance.get("totalCurrentAssets")),
         "current_liabilities": _to_float(balance.get("totalCurrentLiabilities")),
+        # Not FinancialStatement columns - used by the fair-value engine
+        # (cash and interest-bearing debt turn enterprise value into equity value).
+        "cash": _to_float_or_none(balance.get("cashAndShortTermInvestments"))
+        or _to_float_or_none(balance.get("cashAndCashEquivalentsAtCarryingValue")),
+        "interest_bearing_debt": _interest_bearing_debt(balance),
     }
 
 
+def _interest_bearing_debt(balance: dict) -> float | None:
+    total = _to_float_or_none(balance.get("shortLongTermDebtTotal"))
+    if total is not None:
+        return total
+    parts = [
+        _to_float_or_none(balance.get("longTermDebt")),
+        _to_float_or_none(balance.get("shortTermDebt")),
+    ]
+    parts = [p for p in parts if p is not None]
+    return sum(parts) if parts else None
+
+
+def get_cash_flow_history(symbol: str, api_key: str, years: int = 4) -> list[dict]:
+    """Annual free cash flow (operating cash flow minus capital expenditure),
+    newest first - the input for the DCF method in valuation_engine.py."""
+    data = _get({"function": "CASH_FLOW", "symbol": symbol}, api_key)
+    history = []
+    for report in (data.get("annualReports") or [])[:years]:
+        ocf = _to_float_or_none(report.get("operatingCashflow"))
+        capex = _to_float_or_none(report.get("capitalExpenditures"))
+        if ocf is None:
+            continue
+        history.append(
+            {
+                "year": (report.get("fiscalDateEnding") or "")[:4],
+                "operating_cash_flow": ocf,
+                "capex": abs(capex) if capex is not None else 0.0,
+                "free_cash_flow": ocf - (abs(capex) if capex is not None else 0.0),
+            }
+        )
+    return history
+
+
+# Articles whose relevance to the ticker is below this are mostly market
+# round-ups that mention the company in passing - they add noise, not insight.
+MIN_RELEVANCE = 0.30
+
+
 def get_news_sentiment(symbol: str, api_key: str, limit: int = 10) -> list[dict]:
-    """UC03 (news-sentiment half) - recent news for `symbol` together with
-    Alpha Vantage's own pre-computed sentiment score per article. We
-    deliberately don't train/run a separate NLP classifier for this: Alpha
-    Vantage's NEWS_SENTIMENT endpoint already scores every article from -1
-    (very negative) to +1 (very positive) *specifically for the ticker it's
-    about* via `ticker_sentiment_score` (not just the article's overall
-    tone), which is exactly the input news_engine.py needs to bucket an
-    article as a strength or a risk.
+    """UC03 (news-sentiment half) - recent news for `symbol` with Alpha
+    Vantage's pre-computed, ticker-specific sentiment (-1..+1).
+
+    Quality filtering (news_engine.select_articles does the rest):
+    - ask for a wider window (50) and keep only articles that are actually
+      *about* this company (ticker relevance >= MIN_RELEVANCE);
+    - use the score for this ticker, never the article's overall tone, so a
+      positive piece about a competitor isn't counted for us;
+    - keep the provider's short summary, which the AI brief reads.
     """
     data = _get(
-        {"function": "NEWS_SENTIMENT", "tickers": symbol, "sort": "LATEST", "limit": str(limit)},
+        {"function": "NEWS_SENTIMENT", "tickers": symbol, "sort": "LATEST", "limit": "50"},
         api_key,
     )
     feed = data.get("feed") or []
     articles = []
     for item in feed:
         publish_date = _parse_publish_date(item.get("time_published"))
-        if publish_date is None:
+        if publish_date is None or not item.get("url"):
+            continue
+        score, relevance = _ticker_sentiment(item, symbol)
+        if relevance is not None and relevance < MIN_RELEVANCE:
             continue
         articles.append(
             {
-                "headline": item.get("title") or "(no headline)",
+                "headline": (item.get("title") or "(no headline)").strip(),
                 "source": item.get("source") or "unknown",
-                "url": item.get("url") or "",
+                "url": item["url"],
                 "publish_date": publish_date,
-                "sentiment_score": _ticker_sentiment_score(item, symbol),
+                "sentiment_score": score,
+                "relevance_score": relevance,
+                "summary": (item.get("summary") or "").strip()[:1000] or None,
+                "language": "en",
             }
         )
     return articles
 
 
-def _ticker_sentiment_score(item: dict, symbol: str) -> float | None:
+def _ticker_sentiment(item: dict, symbol: str) -> tuple[float | None, float | None]:
+    """(sentiment, relevance) for this ticker. If the article doesn't break
+    our ticker out at all we can't tell how relevant it is - keep it but
+    leave it unscored rather than borrowing the overall tone."""
     for entry in item.get("ticker_sentiment") or []:
-        if entry.get("ticker") == symbol:
-            return _to_float_or_none(entry.get("ticker_sentiment_score"))
-    # Our ticker wasn't broken out separately (can happen on some articles) -
-    # fall back to the article's overall tone rather than dropping the score.
-    return _to_float_or_none(item.get("overall_sentiment_score"))
+        if (entry.get("ticker") or "").upper() == symbol.upper():
+            return (
+                _to_float_or_none(entry.get("ticker_sentiment_score")),
+                _to_float_or_none(entry.get("relevance_score")),
+            )
+    return None, None
 
 
 def _parse_publish_date(value: str | None) -> datetime | None:
