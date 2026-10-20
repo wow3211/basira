@@ -6,19 +6,23 @@ from app.services import ai_analyst
 from tests.test_assets import FAKE_NEWS_MIXED, _register_and_login, _stub_alpha_vantage
 
 
-def test_clean_brief_drops_unsupported_points_and_caps_length():
+def test_clean_brief_enforces_citations_per_section():
     raw = {
-        "summary": "S",
+        "hook": "H", "what_happening": "W", "takeaway": "T",
+        "numbers": [{"title": "Rev", "text": "+5%", "sources": ["F"]}, {"title": "x", "text": "news number", "sources": ["N1"]}],
         "strengths": [{"title": "Profit", "text": "Profit grew", "sources": ["F"]}, {"title": "X", "text": "Made up", "sources": ["N99"]}],
         "risks": [{"title": "R", "text": f"risk {i}", "sources": ["N1"]} for i in range(5)],
         "plans": [{"title": "Plant", "text": "New plant", "sources": ["N1"]}, {"title": "N", "text": "Only numbers", "sources": ["F"]}],
+        "world": [{"title": "Oil", "text": "Oil up", "sources": ["W1"]}, {"title": "no", "text": "no world source", "sources": ["F"]}],
         "why_price": [{"title": "Growth", "text": "Investors expect growth", "sources": ["V", "H"]}],
     }
-    brief = ai_analyst.clean_brief(raw, {"P", "F", "V", "H", "N1"})
+    brief = ai_analyst.clean_brief(raw, {"P", "F", "V", "H", "N1", "W1"})
+    assert [p["text"] for p in brief["numbers"]] == ["+5%"]
     assert [p["text"] for p in brief["strengths"]] == ["Profit grew"]
     assert len(brief["risks"]) == 3
     assert [p["text"] for p in brief["plans"]] == ["New plant"]
-    assert brief["why_price"][0]["title"] == "Growth"
+    assert [p["text"] for p in brief["world"]] == ["Oil up"]
+    assert brief["hook"] == "H" and brief["takeaway"] == "T"
     assert brief["version"] == ai_analyst.BRIEF_VERSION
 
 
@@ -33,6 +37,12 @@ def test_brief_unavailable_without_key(client, monkeypatch):
 def test_brief_generated_with_sources_then_cached(client, monkeypatch):
     _stub_alpha_vantage(monkeypatch, news=FAKE_NEWS_MIXED)
     monkeypatch.setattr(ai_analyst, "ping", lambda key: True)
+    from datetime import datetime, timedelta
+
+    from app.services import news_feed_client
+    monkeypatch.setattr(news_feed_client, "fetch_world_news", lambda lang, limit=25: [
+        {"headline": "Oil jumps as refineries shut", "source": "Reuters", "url": f"https://w/{lang}1",
+         "publish_date": datetime.utcnow() - timedelta(hours=2), "language": lang}])
     email = "aiadmin@example.com"
     token = _register_and_login(client, email)
     engine = create_engine("sqlite:///./test_basira.db")
@@ -52,10 +62,12 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
         calls.append(user)
         assert "[N1]" in user and "[F]" in user  # grounded context was sent
         return {
-            "summary": "ملخص",
+            "hook": "وش صاير؟", "what_happening": "ملخص", "takeaway": "الخلاصة",
+            "numbers": [{"title": "الإيرادات", "text": "100 مليون", "sources": ["F"]}],
             "strengths": [{"title": "أرباح", "text": "نمو الأرباح", "sources": ["F", "N1"]}],
             "plans": [{"title": "خطة", "text": "خطة", "sources": ["N1"]}],
             "risks": [{"title": "تحقيق", "text": "تحقيق تنظيمي", "sources": ["N2"]}, {"title": "x", "text": "مختلق", "sources": ["N42"]}],
+            "world": [{"title": "النفط", "text": "أسعار النفط", "sources": ["W1"]}],
             "why_price": [{"title": "توقعات", "text": "السوق يتوقع نمواً", "sources": ["H", "N1"]}],
         }
 
@@ -66,7 +78,8 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
     assert [c["text"] for c in brief["risks"]] == ["تحقيق تنظيمي"]
     assert brief["sources"]["N1"]["url"].startswith("https://example.com/")
     assert brief["why_price"] == [{"title": "توقعات", "text": "السوق يتوقع نمواً", "sources": ["H", "N1"]}]
-    assert "[H]" in calls[0]
+    assert "[H]" in calls[0] and "[W1]" in calls[0]
+    assert brief["world"][0]["sources"] == ["W1"] and brief["sources"]["W1"]["type"] == "world"
 
     second = client.get("/api/assets/AAPL/brief?lang=ar", headers=headers).json()
     assert second["cached"] is True and len(calls) == 1

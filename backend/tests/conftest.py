@@ -51,4 +51,5 @@ def _no_extra_network(monkeypatch):
     monkeypatch.setattr(sahmk_client, "get_long_history", lambda code, key, years=5: [])
     monkeypatch.setattr(wikidata_client, "get_ceo", lambda ticker: None)
     monkeypatch.setattr(news_feed_client, "fetch_saudi_news", lambda name_ar, name_en, code, limit=20: [])
+    monkeypatch.setattr(news_feed_client, "fetch_world_news", lambda lang, limit=25: [])
     monkeypatch.setattr(settings, "anthropic_api_key", "")

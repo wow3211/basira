@@ -11,3 +11,4 @@ from app.models.investment_thesis_card import InvestmentThesisCard  # noqa: F401
 from app.models.evidence import Evidence  # noqa: F401
 from app.models.watchlist import Watchlist, WatchlistItem  # noqa: F401
 from app.models.company_insight import CompanyInsight  # noqa: F401
+from app.models.market_news import MarketNews, AppCache  # noqa: F401

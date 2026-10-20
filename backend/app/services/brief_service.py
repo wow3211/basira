@@ -8,6 +8,8 @@ when there is something new to read.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -37,7 +39,10 @@ def get_brief(db: Session, asset: Asset, lang: str, force: bool = False) -> dict
     cached = (insight.ai_brief or {}).get(lang)
     data_stamp = insight.data_updated_at.isoformat(timespec="seconds") if insight.data_updated_at else ""
     fresh = (cached or {}).get("version") == ai_analyst.BRIEF_VERSION
-    if cached and fresh and not force and (cached.get("generated_at") or "") >= data_stamp:
+    # World news moves daily, so a brief is also rewritten once it is a day old.
+    day_ago = (datetime.utcnow() - timedelta(days=1)).isoformat(timespec="seconds")
+    recent = (cached or {}).get("generated_at", "") >= day_ago
+    if cached and fresh and recent and not force and (cached.get("generated_at") or "") >= data_stamp:
         return {"available": True, "brief": cached, "cached": True}
 
     context, valid_ids, sources = _context(db, asset, insight)
@@ -118,7 +123,14 @@ def _context(db: Session, asset: Asset, insight: CompanyInsight):
         "ceo": insight.ceo_name,
         "fundamentals": fundamentals,
     }
-    context, valid_ids = ai_analyst.build_context(company, statement, ratios, valuation, articles, price)
+    from app.services import market_service
+
+    try:
+        market_service.refresh_world_news(db)
+    except Exception:  # noqa: BLE001 - world news is optional context
+        pass
+    world = market_service.latest_world_news(db, prefer="ar" if asset.currency == "SAR" else "en", limit=12)
+    context, valid_ids = ai_analyst.build_context(company, statement, ratios, valuation, articles, price, world)
 
     sources = {"P": {"type": "profile"}}
     if statement:
@@ -127,6 +139,7 @@ def _context(db: Session, asset: Asset, insight: CompanyInsight):
         sources["V"] = {"type": "valuation"}
     if "H" in valid_ids:
         sources["H"] = {"type": "price_history"}
+    sources.update(market_service.sources_for(world))
     for i, art in enumerate(articles, start=1):
         sources[f"N{i}"] = {
             "type": "news",

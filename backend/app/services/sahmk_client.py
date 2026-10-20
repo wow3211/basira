@@ -179,8 +179,21 @@ def get_latest_financials(code: str, api_key: str) -> dict | None:
             "cash": _first_number(balance, "cash_and_cash_equivalents", "cash_and_equivalents", "cash"),
             "interest_bearing_debt": _first_number(balance, "total_debt"),
             "cash_flow_history": _cash_flow_history(data),
+            "year_ago": _previous_year(incomes, report_date),
         }
     return None
+
+
+def _previous_year(incomes: list[dict], latest_date: str) -> dict | None:
+    older = sorted((r for r in incomes if (r.get("report_date") or "") < latest_date), key=lambda r: r.get("report_date") or "", reverse=True)
+    if not older:
+        return None
+    row = older[0]
+    return {
+        "period": f"FY{row.get('fiscal_year') or (row.get('report_date') or '')[:4]}",
+        "revenue": _first_number(row, "total_revenue"),
+        "net_income": _first_number(row, "net_income"),
+    }
 
 
 def _first_number(row: dict, *keys: str) -> float | None:

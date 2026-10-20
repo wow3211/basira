@@ -320,6 +320,7 @@ def ingest_asset(db: Session, ticker: str, configured_key: str) -> Asset:
             "cash": (financials or {}).get("cash"),
             "interest_bearing_debt": (financials or {}).get("interest_bearing_debt"),
             "cash_flow_history": cash_flows or None,
+            "year_ago": (financials or {}).get("year_ago"),
         },
         overview.get("description"),
     )
@@ -432,6 +433,7 @@ def ingest_saudi_asset(db: Session, ticker: str, configured_key: str) -> Asset:
             "cash": (financials or {}).get("cash"),
             "interest_bearing_debt": (financials or {}).get("interest_bearing_debt"),
             "cash_flow_history": (financials or {}).get("cash_flow_history") or None,
+            "year_ago": (financials or {}).get("year_ago"),
             "name_ar": name_ar,
         },
         company.get("description") or company.get("description_en"),

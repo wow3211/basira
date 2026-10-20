@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { useLang } from "../i18n/LanguageContext";
 import { getWatchlist } from "../api/watchlist";
 import { formatMoney } from "../utils/money";
+import WorldBriefCard from "../components/WorldBriefCard";
 
 const fadeUp = { hidden: { opacity: 0, y: 22 }, show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } } };
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.1, delayChildren: 0.15 } } };
@@ -53,8 +54,8 @@ export default function Home() {
             <Link to="/dashboard" className="px-7 py-3.5 rounded-xl bg-basira-gold text-basira-ink font-black shadow-basira hover:-translate-y-1">
               {t("homeCtaStart")}
             </Link>
-            <a href="#sample" className="px-7 py-3.5 rounded-xl border border-basira-cream/20 bg-basira-cream/5 font-bold hover:bg-basira-cream/10 hover:-translate-y-1">
-              {t("homeCtaSample")}
+            <a href="#world" className="px-7 py-3.5 rounded-xl border border-basira-cream/20 bg-basira-cream/5 font-bold hover:bg-basira-cream/10 hover:-translate-y-1">
+              {t("homeCtaWorld")}
             </a>
           </motion.div>
 
@@ -75,42 +76,19 @@ export default function Home() {
       </section>
 
       <section className="relative max-w-5xl mx-auto px-6 pb-16 grid lg:grid-cols-5 gap-6">
-        {/* Illustrative thesis card - fictional company, labelled as an example. */}
+        {/* World / economy news explained by the AI. */}
         <motion.div
-          id="sample"
+          id="world"
           initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6 }}
-          className="lg:col-span-3 rounded-[24px] basira-glass shadow-basira p-6 sm:p-7 scroll-mt-24"
+          className="lg:col-span-3 scroll-mt-24"
         >
-          <div className="flex items-start justify-between gap-3 flex-wrap mb-5">
-            <div>
-              <p className="text-xs uppercase tracking-[.18em] text-basira-gold font-bold">{t("homeSampleTag")}</p>
-              <h2 className="text-xl font-black mt-1">{t("homeSampleTitle")}</h2>
-            </div>
-            <span className="text-xs px-3 py-1.5 rounded-full border font-bold bg-green-500/15 text-green-300 border-green-400/30">{t("riskLow")}</span>
-          </div>
-          <p className="rounded-xl bg-basira-navy/70 p-4 leading-7 text-basira-cream/90 mb-5">{t("homeSampleSummary")}</p>
-          <div className="grid sm:grid-cols-2 gap-4 text-sm">
-            <div>
-              <p className="font-bold text-green-300 mb-2">{t("strengths")}</p>
-              <ul className="space-y-2 text-basira-cream-dim leading-6">
-                <li>{t("homeSampleS1")}</li>
-                <li>{t("homeSampleS2")}</li>
-              </ul>
-            </div>
-            <div>
-              <p className="font-bold text-red-300 mb-2">{t("risks")}</p>
-              <ul className="space-y-2 text-basira-cream-dim leading-6">
-                <li>{t("homeSampleR1")}</li>
-              </ul>
-            </div>
-          </div>
-          <p className="text-xs text-basira-cream-dim/70 mt-5">{t("homeSampleNote")}</p>
+          <WorldBriefCard />
         </motion.div>
 
         {/* The user's own watchlist, kept short and simple. */}
         <motion.div
           initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6, delay: 0.08 }}
-          className="lg:col-span-2 rounded-[24px] basira-glass shadow-basira p-6 sm:p-7 flex flex-col"
+          className="lg:col-span-2 rounded-[24px] basira-glass shadow-basira p-6 sm:p-7 flex flex-col self-start"
         >
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-black">{t("navWatchlist")}</h2>

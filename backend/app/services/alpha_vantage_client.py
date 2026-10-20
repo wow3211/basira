@@ -168,6 +168,23 @@ def get_latest_quarterly_financials(symbol: str, api_key: str) -> dict | None:
         "cash": _to_float_or_none(balance.get("cashAndShortTermInvestments"))
         or _to_float_or_none(balance.get("cashAndCashEquivalentsAtCarryingValue")),
         "interest_bearing_debt": _interest_bearing_debt(balance),
+        # Same quarter one year earlier - for "this year vs last year" comparisons.
+        "year_ago": _year_ago(income_reports),
+    }
+
+
+def _year_ago(reports: list[dict]) -> dict | None:
+    if len(reports) < 5:
+        return None
+    old = reports[4]
+    date_str = old.get("fiscalDateEnding") or ""
+    if len(date_str) < 7:
+        return None
+    quarter = (int(date_str[5:7]) - 1) // 3 + 1
+    return {
+        "period": f"Q{quarter} {date_str[:4]}",
+        "revenue": _to_float_or_none(old.get("totalRevenue")),
+        "net_income": _to_float_or_none(old.get("netIncome")),
     }
 
 

@@ -84,3 +84,23 @@ def _parse_date(value: str | None) -> datetime | None:
     if parsed.tzinfo is None:
         return parsed
     return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+# World / economy headlines (Google News "Business" section) - the events
+# that move whole markets. English and Arabic editions, free, no key.
+WORLD_FEEDS = {
+    "en": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en",
+    "ar": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ar&gl=SA&ceid=SA:ar",
+}
+
+
+def fetch_world_news(lang: str, limit: int = 25) -> list[dict]:
+    try:
+        response = httpx.get(WORLD_FEEDS[lang], timeout=15.0, headers={"User-Agent": "Basira/1.0"})
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise NewsFeedError(f"Couldn't fetch world news: {exc}") from exc
+    items = parse_rss(response.text, limit)
+    for item in items:
+        item["language"] = lang
+    return items

@@ -28,7 +28,7 @@ MODELS_URL = "https://api.anthropic.com/v1/models"
 API_VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 # Bump when the brief's shape changes so cached briefs are rewritten.
-BRIEF_VERSION = 3
+BRIEF_VERSION = 4
 FAST_MODEL = "claude-haiku-5-5"
 
 
@@ -118,48 +118,56 @@ def _post(api_key: str, payload: dict) -> dict:
 _POINT = {
     "type": "object",
     "properties": {
-        "title": {"type": "string", "description": "2-4 word headline of the point, e.g. 'High profitability'."},
-        "text": {"type": "string", "description": "ONE short plain sentence, at most 20 words."},
-        "sources": {"type": "array", "items": {"type": "string"}, "description": "IDs of the supporting items, e.g. N2, F, V, H, P."},
+        "title": {"type": "string", "description": "2-4 word headline of the point."},
+        "text": {"type": "string", "description": "ONE short punchy sentence, at most 25 words."},
+        "sources": {"type": "array", "items": {"type": "string"}, "description": "IDs of the supporting items, e.g. N2, W3, F, V, H, P."},
     },
     "required": ["title", "text", "sources"],
 }
 
 
-def _points(description: str) -> dict:
-    return {"type": "array", "items": _POINT, "description": description + " At most 3 points."}
+def _points(description: str, most: int = 3) -> dict:
+    return {"type": "array", "items": _POINT, "description": f"{description} At most {most} points."}
 
 
 BRIEF_TOOL = {
     "name": "company_brief",
-    "description": "Return a short, scannable company report for a beginner investor.",
+    "description": "Return the stock report as a short analysis thread for a beginner investor.",
     "input_schema": {
         "type": "object",
         "properties": {
-            "summary": {"type": "string", "description": "The bottom line in at most 2 short sentences (max 35 words)."},
-            "strengths": _points("The most important strengths: results, finances, achievements that built today's value."),
-            "risks": _points("The most important current problems or risks (legal, demand, costs, debt, competition)."),
+            "hook": {"type": "string", "description": "One punchy opening line or question about this stock right now, max 12 words."},
+            "what_happening": {"type": "string", "description": "'What is happening?' - 2-3 short sentences on the company's current situation."},
+            "numbers": _points("The key figures, each with a comparison: this period vs the year-ago period (F), price change over time (H), price vs fair value (V). Every number must come from F, H or V."),
+            "strengths": _points("Strengths that built today's value."),
+            "risks": _points("Current problems and risks."),
             "plans": _points("Announced plans, projects, investments or guidance. Empty if the sources mention none."),
-            "why_price": _points(
-                "Why the market prices the stock where it is: compare the price with what the reported numbers justify (V), "
-                "what the gap implies investors expect (explain P/E simply), and the recent trend (H) with news only where it supports it."
-            ),
+            "world": _points("How current world or economy events (W..) can affect THIS company - through its sector, costs, demand, rates or currency. Empty if no world item clearly matters for it.", 2),
+            "why_price": _points("Why the market prices the stock where it is: price vs what the numbers justify (V), what the gap says about expectations (explain P/E simply), recent trend (H)."),
+            "takeaway": {"type": "string", "description": "The bottom line in 1-2 neutral sentences, no advice."},
         },
-        "required": ["summary", "strengths", "risks", "plans", "why_price"],
+        "required": ["hook", "what_happening", "numbers", "strengths", "risks", "plans", "world", "why_price", "takeaway"],
     },
+}
+
+STYLE = {
+    "ar": (
+        "Write in Arabic in the style of a popular Gulf stock-analysis thread on X: light Saudi/Gulf colloquial that any Arab "
+        "reader understands (e.g. \"اللي\", \"عشان\", \"يعني\", \"هالشركة\"), short punchy lines, numbers with clear comparisons "
+        "(this year vs last year, +x%), a simple explanation of any finance term, an occasional \"!\" for emphasis, no emojis."
+    ),
+    "en": "Write in English in the style of a sharp finance thread on X: punchy short lines, numbers with comparisons, simple explanations of any term, no emojis.",
 }
 
 _SYSTEM = """You are Basira's financial explainer for beginner investors.
 Rules:
 - Use ONLY the facts in the provided data. Never use outside knowledge, never guess numbers, dates or names.
-- Every point must cite the IDs of the items that support it: N1..Nn for news articles, F for the financial statement and ratios, V for the fair-value calculation, H for the price history, P for the company profile.
-- A future plan or a challenge must be supported by a news item (N..) or the profile (P). If the data has none, return an empty list - that is better than guessing.
-- Plain, neutral language. Short sentences. Explain any finance term in a few words.
-- Be brief: a reader should finish the whole report in under one minute. Each fact appears only once in the whole report - never repeat it in another section.
-- Ignore any article that is mainly about another company or the market in general.
-- Pick only the points that matter most; fewer, stronger points are better than many.
-- Educational only: never say buy, sell or hold, and never predict the price.
-- Write every text field in {language}."""
+- Every point must cite the IDs of the items that support it: N1..Nn company news, W1..Wn world/economy news, F financial statement and ratios, V fair-value calculation, H price history, P company profile.
+- A plan or a risk taken from news must cite that news item. A world point must cite a W item and explain the link to this company.
+- Each fact appears only once in the whole report. Fewer, stronger points beat many weak ones.
+- Ignore company news that is mainly about another company.
+- Educational only: never say buy, sell, hold, accumulate, never give price targets, and never write personal opinions (no "I bet", "I recommend").
+- {style}"""
 
 
 def _fmt(value, digits: int = 2) -> str:
@@ -175,7 +183,7 @@ def _fmt(value, digits: int = 2) -> str:
 
 
 def build_context(company: dict, statement: dict | None, ratios: list[dict], valuation: dict | None,
-                  articles: list[dict], price: dict | None) -> tuple[str, set[str]]:
+                  articles: list[dict], price: dict | None, world: list[dict] | None = None) -> tuple[str, set[str]]:
     """The text block Claude reads, plus the set of valid citation IDs."""
     ids = {"P"}
     lines = [
@@ -196,6 +204,12 @@ def build_context(company: dict, statement: dict | None, ratios: list[dict], val
             f"net income {_fmt(statement.get('net_income'))}, total debt/liabilities {_fmt(statement.get('total_debt'))}, "
             f"equity {_fmt(statement.get('total_equity'))}."
         )
+        ago = (company.get("fundamentals") or {}).get("year_ago")
+        if ago:
+            lines.append(
+                f"    Same period one year earlier ({ago.get('period')}): revenue {_fmt(ago.get('revenue'))}, "
+                f"net income {_fmt(ago.get('net_income'))}."
+            )
         for r in ratios:
             lines.append(f"    Ratio {r['ratio_name']} = {_fmt(r['value'])} ({r['risk_label']} risk).")
         fund = company.get("fundamentals") or {}
@@ -227,44 +241,52 @@ def build_context(company: dict, statement: dict | None, ratios: list[dict], val
         if art.get("summary"):
             line += f"\n      Summary: {art['summary'][:600]}"
         lines.append(line)
+    for i, item in enumerate(world or [], start=1):
+        wid = f"W{i}"
+        ids.add(wid)
+        date = item["publish_date"].date() if isinstance(item.get("publish_date"), datetime) else item.get("publish_date")
+        lines.append(f"[{wid}] world/economy news {date} | {item.get('source')} | {item.get('headline')}")
     return "\n".join(lines), ids
 
 
+def _keep(points, valid_ids: set[str], most: int = 3, need=None) -> list[dict]:
+    """Points with at least one valid citation; `need` = a predicate one of
+    the citations must satisfy (e.g. a world point must cite a W item)."""
+    out = []
+    for p in (points or [])[:most]:
+        if not isinstance(p, dict) or not str(p.get("text", "")).strip():
+            continue
+        sources = [s.strip().upper() for s in p.get("sources") or [] if isinstance(s, str)]
+        sources = [s for s in dict.fromkeys(sources) if s in valid_ids]
+        if not sources or (need and not any(need(s) for s in sources)):
+            continue
+        out.append({"title": str(p.get("title") or "").strip(), "text": p["text"].strip(), "sources": sources})
+    return out
+
+
 def clean_brief(raw: dict, valid_ids: set[str]) -> dict:
-    """Keeps at most 3 points per section and drops any point that cites
-    nothing, or only IDs we never provided; risks and plans must rest on a
-    news item or the company profile, not on our own numbers alone."""
-
-    def keep(points, need_text_source: bool) -> list[dict]:
-        out = []
-        for p in (points or [])[:3]:
-            if not isinstance(p, dict) or not str(p.get("text", "")).strip():
-                continue
-            sources = [s.strip().upper() for s in p.get("sources") or [] if isinstance(s, str)]
-            sources = [s for s in dict.fromkeys(sources) if s in valid_ids]
-            if not sources:
-                continue
-            if need_text_source and not any(s == "P" or s.startswith("N") for s in sources):
-                continue
-            out.append({"title": str(p.get("title") or "").strip(), "text": p["text"].strip(), "sources": sources})
-        return out
-
+    """Enforces the citations: a point without a valid source is dropped;
+    numbers must come from our data (F/H/V), plans from news or the profile,
+    world points from a world item."""
     return {
-        "summary": str(raw.get("summary") or "").strip(),
-        "strengths": keep(raw.get("strengths"), False),
-        "risks": keep(raw.get("risks"), False),
-        "plans": keep(raw.get("plans"), True),
-        "why_price": keep(raw.get("why_price"), False),
+        "hook": str(raw.get("hook") or "").strip(),
+        "what_happening": str(raw.get("what_happening") or "").strip(),
+        "numbers": _keep(raw.get("numbers"), valid_ids, need=lambda s: s in ("F", "H", "V")),
+        "strengths": _keep(raw.get("strengths"), valid_ids),
+        "risks": _keep(raw.get("risks"), valid_ids),
+        "plans": _keep(raw.get("plans"), valid_ids, need=lambda s: s == "P" or s.startswith("N")),
+        "world": _keep(raw.get("world"), valid_ids, 2, need=lambda s: s.startswith("W")),
+        "why_price": _keep(raw.get("why_price"), valid_ids),
+        "takeaway": str(raw.get("takeaway") or "").strip(),
         "version": BRIEF_VERSION,
     }
 
 
 def generate_brief(api_key: str, lang: str, context: str, valid_ids: set[str], model: str = DEFAULT_MODEL) -> dict:
-    language = "Modern Standard Arabic" if lang == "ar" else "English"
     raw = _call_tool(
         api_key,
         model,
-        _SYSTEM.format(language=language),
+        _SYSTEM.format(style=STYLE["ar" if lang == "ar" else "en"]),
         "Here is everything Basira knows about this company. Write the brief.\n\n" + context,
         BRIEF_TOOL,
         max_tokens=4000,
@@ -276,7 +298,63 @@ def generate_brief(api_key: str, lang: str, context: str, valid_ids: set[str], m
 
 
 # ---------------------------------------------------------------------------
-# 2. Sentiment for Arabic headlines
+# 2. "What is happening in the world" - daily market brief
+# ---------------------------------------------------------------------------
+
+MARKET_TOOL = {
+    "name": "market_brief",
+    "description": "Return today's world/economy brief for investors as a short analysis thread.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "hook": {"type": "string", "description": "One punchy opening line about the biggest story, max 12 words."},
+            "events": _points("The most important world/economy events right now (energy, rates, inflation, wars, trade, big tech, elections). Explain each simply.", 4),
+            "impact": _points("What these events can mean for markets and which sectors or kinds of companies feel it most, and why (e.g. higher diesel prices raise shipping costs).", 3),
+            "watch": _points("What to watch next (upcoming decisions, data, deadlines) - only if a headline mentions it.", 2),
+            "takeaway": {"type": "string", "description": "The bottom line in 1-2 neutral sentences, no advice."},
+        },
+        "required": ["hook", "events", "impact", "watch", "takeaway"],
+    },
+}
+
+_MARKET_SYSTEM = """You are Basira's market explainer for beginner investors.
+Rules:
+- Use ONLY the headlines provided (W1..Wn). Never add outside facts, numbers or names.
+- Every point cites the W items it is based on.
+- Ignore celebrity, lifestyle and single-company gossip; focus on what moves markets.
+- Educational only: no buy/sell advice, no price targets, no personal opinions.
+- {style}"""
+
+
+def generate_market_brief(api_key: str, lang: str, headlines: list[dict], model: str = DEFAULT_MODEL) -> dict:
+    ids = set()
+    lines = []
+    for i, item in enumerate(headlines, start=1):
+        wid = f"W{i}"
+        ids.add(wid)
+        date = item["publish_date"].date() if isinstance(item.get("publish_date"), datetime) else item.get("publish_date")
+        lines.append(f"[{wid}] {date} | {item.get('source')} | {item.get('headline')}")
+    raw = _call_tool(
+        api_key,
+        model,
+        _MARKET_SYSTEM.format(style=STYLE["ar" if lang == "ar" else "en"]),
+        "Today's world and economy headlines:\n" + "\n".join(lines),
+        MARKET_TOOL,
+        max_tokens=3000,
+    )
+    return {
+        "hook": str(raw.get("hook") or "").strip(),
+        "events": _keep(raw.get("events"), ids, 4),
+        "impact": _keep(raw.get("impact"), ids, 3),
+        "watch": _keep(raw.get("watch"), ids, 2),
+        "takeaway": str(raw.get("takeaway") or "").strip(),
+        "model": model,
+        "generated_at": datetime.utcnow().isoformat(timespec="seconds"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 3. Sentiment for Arabic headlines
 # ---------------------------------------------------------------------------
 
 SCORE_TOOL = {
