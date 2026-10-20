@@ -47,17 +47,51 @@ def ping(api_key: str) -> bool:
     return response.status_code == 200
 
 
+def _strict(schema: dict) -> dict:
+    """Strict tool use: every object closes its properties
+    (additionalProperties: false), recursively."""
+    schema = dict(schema)
+    if schema.get("type") == "object":
+        schema["additionalProperties"] = False
+        schema["properties"] = {k: _strict(v) for k, v in schema.get("properties", {}).items()}
+    if schema.get("type") == "array" and isinstance(schema.get("items"), dict):
+        schema["items"] = _strict(schema["items"])
+    return schema
+
+
 def _call_tool(api_key: str, model: str, system: str, user: str, tool: dict, max_tokens: int) -> dict:
-    payload = {
-        "model": model,
-        "max_tokens": max_tokens,
-        "system": system,
-        "messages": [{"role": "user", "content": user}],
-        "tools": [tool],
-        "tool_choice": {"type": "tool", "name": tool["name"]},
-    }
+    """Asks Claude to answer through one tool, with strict schema checking.
+
+    Current models (e.g. Sonnet 5.5) reject a *forced* tool_choice with a 400,
+    so we use tool_choice "auto" + "strict": true and tell the model to answer
+    only via the tool; if it replies in plain text instead, we ask once more."""
+    strict_tool = {**tool, "strict": True, "input_schema": _strict(tool["input_schema"])}
+    system = system + f"\nAnswer ONLY by calling the `{tool['name']}` tool, exactly once. Do not reply with plain text."
+    messages = [{"role": "user", "content": user}]
+    for attempt in range(2):
+        payload = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "system": system,
+            "messages": messages,
+            "tools": [strict_tool],
+            "tool_choice": {"type": "auto"},
+        }
+        data = _post(api_key, payload)
+        for block in data.get("content", []):
+            if block.get("type") == "tool_use" and block.get("name") == tool["name"]:
+                return block.get("input") or {}
+        # No tool call: show the model its own reply and ask again, once.
+        messages = messages + [
+            {"role": "assistant", "content": [b for b in data.get("content", []) if b.get("type") == "text"] or "..."},
+            {"role": "user", "content": f"Please call the `{tool['name']}` tool now with your answer."},
+        ]
+    raise AIError("The AI service returned no structured answer.")
+
+
+def _post(api_key: str, payload: dict) -> dict:
     try:
-        response = httpx.post(API_URL, headers=_headers(api_key), json=payload, timeout=90.0)
+        response = httpx.post(API_URL, headers=_headers(api_key), json=payload, timeout=120.0)
     except httpx.HTTPError as exc:
         raise AIError(f"Couldn't reach the AI service: {exc}") from exc
     if response.status_code == 401:
@@ -65,11 +99,14 @@ def _call_tool(api_key: str, model: str, system: str, user: str, tool: dict, max
     if response.status_code == 429:
         raise AIError("The AI service is busy (rate limit) - try again in a minute.")
     if response.status_code >= 400:
-        raise AIError(f"The AI service returned an error ({response.status_code}).")
-    for block in response.json().get("content", []):
-        if block.get("type") == "tool_use" and block.get("name") == tool["name"]:
-            return block.get("input") or {}
-    raise AIError("The AI service returned no structured answer.")
+        # Pass Anthropic's own explanation through (e.g. low credit balance,
+        # unknown model) so the problem can be fixed without reading logs.
+        try:
+            detail = response.json().get("error", {}).get("message", "")
+        except ValueError:
+            detail = ""
+        raise AIError(f"The AI service returned an error ({response.status_code}){': ' + detail if detail else ''}")
+    return response.json()
 
 
 # ---------------------------------------------------------------------------
@@ -208,7 +245,7 @@ def generate_brief(api_key: str, lang: str, context: str, valid_ids: set[str], m
         _SYSTEM.format(language=language),
         "Here is everything Basira knows about this company. Write the brief.\n\n" + context,
         BRIEF_TOOL,
-        max_tokens=1800,
+        max_tokens=6000,
     )
     brief = clean_brief(raw, valid_ids)
     brief["model"] = model
@@ -257,7 +294,7 @@ def score_headlines(api_key: str, company_name: str, headlines: list[str], model
         "this company, not the market. Be conservative: use values near 0 when unclear.",
         f"Company: {company_name}\nHeadlines:\n{numbered}",
         SCORE_TOOL,
-        max_tokens=1200,
+        max_tokens=3000,
     )
     results = []
     for item in raw.get("items") or []:
