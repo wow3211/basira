@@ -120,6 +120,7 @@ def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut
             "ceo": ceo,
             "valuation": valuation,
             "ai_available": resolve_ai_key(db) is not None,
+            "shares_outstanding": getattr(asset, "shares_outstanding", None),
             "prices": prices,
             "financial_statements": statements,
             "financial_ratios": financial_ratios,
@@ -243,3 +244,48 @@ def get_ai_brief(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"'{ticker}' isn't in our database yet.")
     return get_brief(db, asset, lang, force)
+
+
+_RANGE_DAYS = {"3m": 92, "6m": 183, "1y": 366, "5y": 1827, "max": None}
+
+
+@router.get("/{ticker}/history")
+def get_price_history(
+    ticker: str,
+    response: Response,
+    range: str = "1y",  # noqa: A002 - matches the query parameter name
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Closing prices for the chart's range buttons. 3M uses the stored daily
+    bars; longer ranges use the weekly history (split-adjusted for US
+    stocks). Reads the database only - no provider calls here."""
+    from datetime import date, timedelta
+
+    response.headers["Cache-Control"] = "no-store"
+    asset = db.query(Asset).filter(Asset.ticker == sahmk_client.canonical_ticker(ticker)).first()
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"'{ticker}' isn't in our database yet.")
+    key = range.lower() if range.lower() in _RANGE_DAYS else "1y"
+    days = _RANGE_DAYS[key]
+    cutoff = (date.today() - timedelta(days=days)).isoformat() if days else "0000"
+
+    insight = db.query(CompanyInsight).filter(CompanyInsight.asset_id == asset.id).first()
+    weekly = (insight.price_history if insight else None) or []
+    daily = [
+        {"date": r.date.isoformat(), "close": r.close_price}
+        for r in db.query(PriceRecord).filter(PriceRecord.asset_id == asset.id).order_by(PriceRecord.date.desc()).all()
+    ]
+    use_daily = key in ("3m", "6m") or not weekly
+    source = daily if use_daily else weekly
+    points = [p for p in source if p["date"] >= cutoff]
+    points.sort(key=lambda p: p["date"])
+    # Weekly data can lag a few days behind the daily bars - end on today's close.
+    if not use_daily and daily and points and daily[0]["date"] > points[-1]["date"]:
+        points.append(daily[0])
+    return {
+        "range": key,
+        "interval": "daily" if use_daily else "weekly",
+        "points": points,
+        "available_ranges": [r for r, d in _RANGE_DAYS.items() if r in ("3m", "6m") or weekly],
+    }

@@ -33,5 +33,10 @@ class CompanyInsight(Base):
     fundamentals: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     data_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+    # Weekly closes [{date, close}] newest first, for the 1Y/5Y/Max chart.
+    # Refreshed at most weekly to save the data provider's daily quota.
+    price_history: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    price_history_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
     # {"ar": {...brief..., "generated_at": iso, "model": str}, "en": {...}}
     ai_brief: Mapped[dict | None] = mapped_column(JSON, nullable=True)

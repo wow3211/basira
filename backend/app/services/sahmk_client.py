@@ -107,6 +107,38 @@ def get_daily_history(code: str, api_key: str, days: int = 45) -> list[dict]:
     return bars
 
 
+def get_long_history(code: str, api_key: str, years: int = 5) -> list[dict]:
+    """Weekly closes for the long-range chart, newest first. Tries Sahmk's
+    weekly interval first and falls back to daily bars thinned to one per
+    week; plan-limited or unsupported requests raise SahmkError."""
+    start = (date.today() - timedelta(days=365 * years)).isoformat()
+    for interval, limit in (("1w", 300), ("1d", 1500)):
+        try:
+            data = _get(f"/historical/{code}/", api_key, {"interval": interval, "from": start, "limit": limit})
+        except SahmkPlanError:
+            raise
+        except SahmkError:
+            continue
+        bars = [
+            {"date": b["date"][:10], "close": float(b["close"])}
+            for b in data.get("data", [])
+            if b.get("close") is not None and b.get("date")
+        ]
+        if not bars:
+            continue
+        bars.sort(key=lambda b: b["date"], reverse=True)
+        if interval == "1d":
+            weekly, seen = [], set()
+            for b in bars:  # keep the last trading day of each ISO week
+                week = date.fromisoformat(b["date"]).isocalendar()[:2]
+                if week not in seen:
+                    seen.add(week)
+                    weekly.append(b)
+            bars = weekly
+        return bars
+    raise SahmkError("No long-range history available.")
+
+
 def get_latest_financials(code: str, api_key: str) -> dict | None:
     """Latest *annual* statement mapped onto our FinancialStatement fields.
 

@@ -123,3 +123,4 @@ class AssetDetailOut(AssetSummaryOut):
     ceo: CeoOut | None = None
     valuation: ValuationOut | None = None
     ai_available: bool = False
+    shares_outstanding: float | None = None

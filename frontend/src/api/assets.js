@@ -55,3 +55,9 @@ export async function getBrief(ticker, lang = "ar", force = false) {
   });
   return data;
 }
+
+// Closing prices for the chart range buttons: "3m" | "6m" | "1y" | "5y" | "max".
+export async function getHistory(ticker, range = "1y") {
+  const { data } = await apiClient.get(`/api/assets/${encodeURIComponent(ticker)}/history`, { params: { range } });
+  return data;
+}

@@ -27,6 +27,8 @@ API_URL = "https://api.anthropic.com/v1/messages"
 MODELS_URL = "https://api.anthropic.com/v1/models"
 API_VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-5-5"
+# Bump when the brief's shape changes so cached briefs are rewritten.
+BRIEF_VERSION = 2
 FAST_MODEL = "claude-haiku-5-5"
 
 
@@ -133,15 +135,19 @@ BRIEF_TOOL = {
             "future_plans": {"type": "array", "items": _POINT, "description": "Plans, projects, guidance the company announced. Only if a source says so. Max 4."},
             "challenges": {"type": "array", "items": _POINT, "description": "Problems the company faces now (legal, demand, costs, debt, competition). Max 4."},
             "valuation_view": {"type": "string", "description": "2 sentences comparing the price with the fair-value range (item V). Say that analyst targets are expectations, not current value."},
+            "price_explanation": {
+                **_POINT,
+                "description": "Why the market prices the stock where it is today: 3-5 plain sentences. Compare the price with what the reported numbers justify (V), say what the gap implies the market expects (e.g. a P/E of 35 means investors pay 35 years of today's profit, so they expect strong growth), and explain the recent price trend (H) using the news (N..) only where the news supports it.",
+            },
         },
-        "required": ["summary", "value_drivers", "future_plans", "challenges", "valuation_view"],
+        "required": ["summary", "value_drivers", "future_plans", "challenges", "valuation_view", "price_explanation"],
     },
 }
 
 _SYSTEM = """You are Basira's financial explainer for beginner investors.
 Rules:
 - Use ONLY the facts in the provided data. Never use outside knowledge, never guess numbers, dates or names.
-- Every point must cite the IDs of the items that support it: N1..Nn for news articles, F for the financial statement and ratios, V for the fair-value calculation, P for the company profile.
+- Every point must cite the IDs of the items that support it: N1..Nn for news articles, F for the financial statement and ratios, V for the fair-value calculation, H for the price history, P for the company profile.
 - A future plan or a challenge must be supported by a news item (N..) or the profile (P). If the data has none, return an empty list - that is better than guessing.
 - Plain, neutral language. Short sentences. Explain any finance term in a few words.
 - Educational only: never say buy, sell or hold, and never predict the price.
@@ -189,6 +195,12 @@ def build_context(company: dict, statement: dict | None, ratios: list[dict], val
         if extra:
             lines.append("    Other figures: " + ", ".join(f"{k}={_fmt(v)}" for k, v in extra.items()))
 
+    history = (company.get("price_stats") or {})
+    if history:
+        ids.add("H")
+        parts = [f"{k}={_fmt(v)}" for k, v in history.items() if v is not None]
+        lines.append("[H] Price history: " + ", ".join(parts) + ".")
+
     if valuation and valuation.get("mid") is not None:
         ids.add("V")
         methods = ", ".join(f"{m['key']}={_fmt(m['value'])}" for m in valuation["methods"] if m.get("value") is not None)
@@ -234,6 +246,8 @@ def clean_brief(raw: dict, valid_ids: set[str]) -> dict:
         "future_plans": keep(raw.get("future_plans"), True),
         "challenges": keep(raw.get("challenges"), True),
         "valuation_view": str(raw.get("valuation_view") or "").strip() if "V" in valid_ids else "",
+        "price_explanation": (keep([raw.get("price_explanation")], False) or [None])[0],
+        "version": BRIEF_VERSION,
     }
 
 

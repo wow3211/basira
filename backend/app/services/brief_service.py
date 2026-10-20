@@ -36,7 +36,8 @@ def get_brief(db: Session, asset: Asset, lang: str, force: bool = False) -> dict
 
     cached = (insight.ai_brief or {}).get(lang)
     data_stamp = insight.data_updated_at.isoformat(timespec="seconds") if insight.data_updated_at else ""
-    if cached and not force and (cached.get("generated_at") or "") >= data_stamp:
+    fresh = (cached or {}).get("version") == ai_analyst.BRIEF_VERSION
+    if cached and fresh and not force and (cached.get("generated_at") or "") >= data_stamp:
         return {"available": True, "brief": cached, "cached": True}
 
     context, valid_ids, sources = _context(db, asset, insight)
@@ -53,15 +54,15 @@ def get_brief(db: Session, asset: Asset, lang: str, force: bool = False) -> dict
 
 def _context(db: Session, asset: Asset, insight: CompanyInsight):
     prices = (
-        db.query(PriceRecord).filter(PriceRecord.asset_id == asset.id).order_by(PriceRecord.date.desc()).limit(30).all()
+        db.query(PriceRecord).filter(PriceRecord.asset_id == asset.id).order_by(PriceRecord.date.desc()).limit(100).all()
     )
     price = None
     if prices:
-        oldest = prices[-1].close_price
+        month = prices[min(len(prices), 22) - 1].close_price  # ~1 month of trading days
         price = {
             "close": prices[0].close_price,
             "date": prices[0].date.isoformat(),
-            "change_30d_pct": (prices[0].close_price - oldest) / oldest * 100 if oldest else None,
+            "change_30d_pct": (prices[0].close_price - month) / month * 100 if month else None,
         }
 
     statement_row = (
@@ -106,6 +107,7 @@ def _context(db: Session, asset: Asset, insight: CompanyInsight):
     ]
 
     company = {
+        "price_stats": _price_stats(prices, insight, fundamentals),
         "name": asset.asset_name,
         "ticker": asset.ticker,
         "sector": asset.sector,
@@ -123,6 +125,8 @@ def _context(db: Session, asset: Asset, insight: CompanyInsight):
         sources["F"] = {"type": "financials", "period": statement["period"]}
     if "V" in valid_ids:
         sources["V"] = {"type": "valuation"}
+    if "H" in valid_ids:
+        sources["H"] = {"type": "price_history"}
     for i, art in enumerate(articles, start=1):
         sources[f"N{i}"] = {
             "type": "news",
@@ -132,3 +136,37 @@ def _context(db: Session, asset: Asset, insight: CompanyInsight):
             "date": art["publish_date"].date().isoformat(),
         }
     return context, valid_ids, sources
+
+
+def _price_stats(prices, insight: CompanyInsight, fundamentals: dict) -> dict:
+    """Plain numbers about the price path for the AI's "why this price" part."""
+    if not prices:
+        return {}
+    from datetime import date, timedelta
+
+    last = prices[0].close_price
+    weekly = insight.price_history or []
+
+    def change_since(days: int):
+        cutoff = (date.today() - timedelta(days=days)).isoformat()
+        older = [p for p in weekly if p["date"] <= cutoff]
+        if not older:
+            daily_older = [p for p in prices if p.date.isoformat() <= cutoff]
+            base = daily_older[0].close_price if daily_older else None
+        else:
+            base = older[0]["close"]
+        return (last - base) / base * 100 if base else None
+
+    year = [p["close"] for p in weekly if p["date"] >= (date.today() - timedelta(days=365)).isoformat()]
+    shares = fundamentals.get("shares_outstanding")
+    eps = fundamentals.get("eps")
+    return {
+        "latest_close": last,
+        "change_3m_pct": change_since(92),
+        "change_1y_pct": change_since(365),
+        "change_5y_pct": change_since(1827),
+        "high_52w": max(year) if year else None,
+        "low_52w": min(year) if year else None,
+        "market_cap": last * shares if shares else None,
+        "pe_ratio": fundamentals.get("pe_ratio") or (last / eps if eps and eps > 0 else None),
+    }

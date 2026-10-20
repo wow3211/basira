@@ -46,6 +46,9 @@ def _no_extra_network(monkeypatch):
     from app.services import alpha_vantage_client, news_feed_client, wikidata_client
 
     monkeypatch.setattr(alpha_vantage_client, "get_cash_flow_history", lambda symbol, key, years=4: [])
+    monkeypatch.setattr(alpha_vantage_client, "get_weekly_history", lambda symbol, key: [])
+    from app.services import sahmk_client
+    monkeypatch.setattr(sahmk_client, "get_long_history", lambda code, key, years=5: [])
     monkeypatch.setattr(wikidata_client, "get_ceo", lambda ticker: None)
     monkeypatch.setattr(news_feed_client, "fetch_saudi_news", lambda name_ar, name_en, code, limit=20: [])
     monkeypatch.setattr(settings, "anthropic_api_key", "")

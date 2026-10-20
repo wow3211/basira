@@ -116,6 +116,23 @@ def get_daily_prices(symbol: str, api_key: str, limit: int = 30) -> list[dict]:
     return records
 
 
+def get_weekly_history(symbol: str, api_key: str) -> list[dict]:
+    """Weekly closes for the long-range chart (25+ years, free tier), newest
+    first. Uses the *adjusted* close so stock splits (e.g. NVIDIA's 10-for-1
+    in 2024) don't show up as fake crashes."""
+    data = _get({"function": "TIME_SERIES_WEEKLY_ADJUSTED", "symbol": symbol}, api_key)
+    series_key = next((k for k in data if "Time Series" in k), None)
+    series = data.get(series_key) if series_key else None
+    if not series:
+        raise AlphaVantageError(f"No weekly history for '{symbol}'.")
+    points = []
+    for date_str, values in sorted(series.items(), reverse=True):
+        close = _to_float_or_none(values.get("5. adjusted close")) or _to_float_or_none(values.get("4. close"))
+        if close is not None:
+            points.append({"date": date_str, "close": round(close, 4)})
+    return points
+
+
 def get_latest_quarterly_financials(symbol: str, api_key: str) -> dict | None:
     """Combines the most recent quarter from INCOME_STATEMENT and
     BALANCE_SHEET into the fields FinancialStatement needs. Returns None if

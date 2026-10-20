@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
-import PriceChart from "../components/PriceChart";
+import PriceHistoryChart from "../components/PriceHistoryChart";
 import FairValueCard from "../components/FairValueCard";
-import AIBriefCard from "../components/AIBriefCard";
+import ReportCard from "../components/ReportCard";
 import { getAsset, getOrFetchAsset, refreshAsset, resolveSymbol } from "../api/assets";
 import { useLang } from "../i18n/LanguageContext";
 import { formatMoney } from "../utils/money";
@@ -392,62 +392,16 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* UC03 - XAI Investment Thesis card, shown at the top of the
-                  dashboard per the report's spec (Requirement: "Beginner
-                  Investors 01"). */}
-              {thesis ? (
-                <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8 space-y-5">
-                  <div className="flex items-center justify-between flex-wrap gap-3">
-                    <h2 className="text-lg font-bold">{t("thesisTitle")}</h2>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-basira-cream-dim">{t("overall")}</span>
-                      <RiskBadge risk={thesis.overall_assessment} />
-                    </div>
-                  </div>
+              <PriceHistoryChart
+                ticker={asset.ticker}
+                currency={asset.currency}
+                valuation={asset.valuation}
+                shares={asset.shares_outstanding}
+              />
 
-                  {thesis.strengths.length > 0 && (
-                    <div>
-                      <p className="text-sm font-semibold text-green-300 mb-2">{t("strengths")}</p>
-                      <ul className="space-y-1.5">
-                        {thesis.strengths.map((s, i) => (
-                          <li key={i} className="text-sm text-basira-cream-dim leading-relaxed" dir={s.startsWith('"') ? "ltr" : undefined}>
-                            {s}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {thesis.risks.length > 0 && (
-                    <div>
-                      <p className="text-sm font-semibold text-red-300 mb-2">{t("risks")}</p>
-                      <ul className="space-y-1.5">
-                        {thesis.risks.map((r, i) => (
-                          <li key={i} className="text-sm text-basira-cream-dim leading-relaxed" dir={r.startsWith('"') ? "ltr" : undefined}>
-                            {r}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {thesis.strengths.length === 0 && thesis.risks.length === 0 && (
-                    <p className="text-sm text-basira-cream-dim">
-                      {t("allMedium")}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                asset && (
-                  <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-6">
-                    <p className="text-sm text-basira-cream-dim">
-                      {t("noThesis")}
-                    </p>
-                  </div>
-                )
-              )}
-
-              <AIBriefCard ticker={asset.ticker} available={asset.ai_available} />
+              {/* UC03 - the XAI thesis (ratio + news evidence) and the AI brief,
+                  as one report. */}
+              <ReportCard ticker={asset.ticker} thesis={thesis} available={asset.ai_available} />
 
               <FairValueCard valuation={asset.valuation} currency={asset.currency} />
 
@@ -459,7 +413,6 @@ export default function Dashboard() {
                     <Stat label={t("low")} value={formatMoney(latestPrice.low_price, asset.currency)} />
                     <Stat label={t("volume")} value={formatNumber(latestPrice.volume)} />
                   </div>
-                  <PriceChart prices={asset.prices} currency={asset.currency} />
                   </>
                 ) : (
                   <p className="text-basira-cream-dim">{t("noPrices")}</p>

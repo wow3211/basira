@@ -24,6 +24,7 @@ from app.services import wikidata_client
 from app.services.news_engine import select_articles
 
 CEO_RECHECK_DAYS = 30
+HISTORY_RECHECK_DAYS = 7
 
 PROVIDER_NAME = "alpha_vantage"
 SAHMK_PROVIDER_NAME = "sahmk"
@@ -135,6 +136,23 @@ def _update_insight(db: Session, asset: Asset, fundamentals: dict, description: 
     db.commit()
 
 
+def _refresh_long_history(db: Session, asset: Asset, fetch) -> None:
+    """Weekly closes for the 1Y/5Y/Max chart. One extra provider call, so it
+    runs at most once a week per stock; a failure keeps the old history."""
+    insight = _get_insight(db, asset)
+    fresh = insight.price_history_at and (datetime.utcnow() - insight.price_history_at).days < HISTORY_RECHECK_DAYS
+    if fresh and insight.price_history:
+        return
+    try:
+        points = fetch()
+    except Exception:  # noqa: BLE001 - optional data; any provider error just skips it
+        return
+    if points:
+        insight.price_history = points[:1600]
+        insight.price_history_at = datetime.utcnow()
+        db.commit()
+
+
 def _upsert_news(db: Session, asset: Asset, items: list[dict], data_source_id: str | None, method: str) -> None:
     """Upsert by URL so re-refreshing never duplicates an article; the
     caller has already deduped/filtered the batch with select_articles()."""
@@ -239,7 +257,7 @@ def ingest_asset(db: Session, ticker: str, configured_key: str) -> Asset:
 
     try:
         overview = av.get_company_overview(ticker, api_key)
-        prices = av.get_daily_prices(ticker, api_key)
+        prices = av.get_daily_prices(ticker, api_key, limit=100)  # ~3 months for the 3M chart
         financials = av.get_latest_quarterly_financials(ticker, api_key)
     except av.AlphaVantageError as exc:
         raise IngestionError(str(exc)) from exc
@@ -305,6 +323,7 @@ def ingest_asset(db: Session, ticker: str, configured_key: str) -> Asset:
         },
         overview.get("description"),
     )
+    _refresh_long_history(db, asset, lambda: av.get_weekly_history(ticker, api_key))
     db.refresh(asset)
     return asset
 
@@ -336,7 +355,7 @@ def ingest_saudi_asset(db: Session, ticker: str, configured_key: str) -> Asset:
     history: list[dict] = []
     financials = None
     try:
-        history = sahmk.get_daily_history(code, api_key)
+        history = sahmk.get_daily_history(code, api_key, days=120)
     except sahmk.SahmkError:
         pass  # plan without history (or a transient failure): fall back to the quote alone
     try:
@@ -417,6 +436,7 @@ def ingest_saudi_asset(db: Session, ticker: str, configured_key: str) -> Asset:
         },
         company.get("description") or company.get("description_en"),
     )
+    _refresh_long_history(db, asset, lambda: sahmk.get_long_history(code, api_key))
     db.refresh(asset)
     return asset
 

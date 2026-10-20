@@ -56,6 +56,7 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
             "future_plans": [{"text": "خطة", "sources": ["N1"]}],
             "challenges": [{"text": "تحقيق تنظيمي", "sources": ["N2"]}, {"text": "مختلق", "sources": ["N42"]}],
             "valuation_view": "",
+            "price_explanation": {"text": "السوق يتوقع نمواً", "sources": ["H", "N1"]},
         }
 
     monkeypatch.setattr(ai_analyst, "_call_tool", fake_call)
@@ -64,6 +65,8 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
     brief = first["brief"]
     assert [c["text"] for c in brief["challenges"]] == ["تحقيق تنظيمي"]
     assert brief["sources"]["N1"]["url"].startswith("https://example.com/")
+    assert brief["price_explanation"] == {"text": "السوق يتوقع نمواً", "sources": ["H", "N1"]}
+    assert "[H]" in calls[0]
 
     second = client.get("/api/assets/AAPL/brief?lang=ar", headers=headers).json()
     assert second["cached"] is True and len(calls) == 1
