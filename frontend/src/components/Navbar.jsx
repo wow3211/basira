@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import Wordmark from "./Wordmark";
+import BrandMark from "./BrandMark";
 import { useEffect, useState } from "react";
 import { useLang } from "../i18n/LanguageContext";
 import { useTheme } from "../theme/ThemeContext";
@@ -19,7 +19,7 @@ export default function Navbar(){
   const navClass=(path)=>`hidden md:inline-flex px-3 py-2 rounded-xl font-semibold ${location.pathname===path?"bg-basira-cream/10 text-basira-cream":"text-basira-cream-dim hover:text-basira-cream hover:bg-basira-cream/5"}`;
   return <nav className={`sticky top-0 z-50 border-b transition-all duration-300 ${scrolled?"border-basira-cream/10 basira-glass":"border-transparent bg-transparent"}`}>
     <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
-      <Link to="/" className="flex items-center gap-3 group" aria-label={t("brand")}><Wordmark height={52}/><span className="hidden sm:block text-[10px] uppercase tracking-[.18em] text-basira-cream-dim" dir="ltr">The Truth Behind<br/>the Stock Market</span></Link>
+      <Link to="/" className="flex items-center gap-3 group" aria-label={t("brand")}><BrandMark layout="inline" size={48}/><span className="hidden sm:block text-[10px] uppercase tracking-[.18em] text-basira-cream-dim" dir="ltr">The Truth Behind<br/>the Stock Market</span></Link>
       <div className="flex items-center gap-1.5 sm:gap-2 text-sm">
         {user&&<><Link to="/dashboard" className={navClass("/dashboard")}>{t("navDashboard")}</Link><Link to="/watchlist" className={navClass("/watchlist")}>{t("navWatchlist")}</Link>{isAdmin&&<Link to="/admin" className={navClass("/admin")}>{t("navAdmin")}</Link>}</>}
         <button onClick={toggleTheme} className="w-10 h-10 rounded-xl border border-basira-cream/15 hover:border-basira-cream/30 hover:bg-basira-cream/10 grid place-items-center" aria-label={theme==="dark"?t("themeLight"):t("themeDark")} title={theme==="dark"?t("themeLight"):t("themeDark")}>{theme==="dark"?<SunIcon/>:<MoonIcon/>}</button>

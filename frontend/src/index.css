@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;600;700;800;900&family=Noto+Kufi+Arabic:wght@400;600;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;600;700;800;900&family=Noto+Kufi+Arabic:wght@400;600;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -10,6 +10,7 @@
   --basira-cream: 231 216 197;
   --basira-cream-dim: 184 172 155;
   --basira-ink: 26 32 54;
+  --basira-gold: 214 182 112;
   --page-glow: rgba(231,216,197,.10);
   --glass: rgba(43,52,84,.72);
   --hairline: rgba(231,216,197,.12);
@@ -19,7 +20,8 @@ html[data-theme="light"] {
   --basira-navy-light: 255 252 247;
   --basira-cream: 33 40 66;
   --basira-cream-dim: 91 91 104;
-  --basira-ink: 231 216 197;
+  --basira-ink: 255 252 247;
+  --basira-gold: 146 112 40;
   --page-glow: rgba(33,40,66,.07);
   --glass: rgba(255,252,247,.86);
   --hairline: rgba(33,40,66,.10);
@@ -44,3 +46,9 @@ input:focus,select:focus{box-shadow:0 0 0 4px rgba(231,216,197,.08)}
 .basira-card-hover:hover{transform:translateY(-5px);box-shadow:0 22px 60px rgba(12,18,35,.16);border-color:rgba(231,216,197,.28)}
 html[data-theme="light"] .basira-card-hover:hover{border-color:rgba(33,40,66,.18)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* Light theme: the risk/sentiment colours were tuned for the navy background. */
+html[data-theme="light"] .text-green-300{color:#15803d}
+html[data-theme="light"] .text-red-300{color:#b91c1c}
+html[data-theme="light"] .text-yellow-300{color:#a16207}
+html[data-theme="light"] .text-red-200{color:#991b1b}

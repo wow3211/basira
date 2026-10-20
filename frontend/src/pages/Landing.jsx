@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
-import Wordmark from "../components/Wordmark";
+import BrandMark from "../components/BrandMark";
 import { useLang } from "../i18n/LanguageContext";
 
 const fadeUp={hidden:{opacity:0,y:24},show:{opacity:1,y:0,transition:{duration:.72,ease:[.16,1,.3,1]}}};
@@ -16,7 +16,7 @@ export default function Landing(){const {t}=useLang();return <div className="ove
 <div className="relative max-w-7xl mx-auto px-6 py-16 lg:py-24 grid lg:grid-cols-[1.08fr_.92fr] gap-14 items-center w-full">
 <motion.div initial="hidden" animate="show" variants={stagger} className="text-center lg:text-start">
 <motion.div variants={fadeUp} className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-basira-cream/15 bg-basira-cream/5 text-xs sm:text-sm font-bold tracking-wide mb-7"><span className="w-2 h-2 rounded-full bg-basira-cream animate-pulse"/>{t("landingEyebrow")}</motion.div>
-<motion.div variants={fadeUp} className="mb-5 flex justify-center lg:justify-start"><Wordmark height={130} delay={0.5}/></motion.div>
+<motion.div variants={fadeUp} className="mb-5 flex justify-center lg:justify-start"><BrandMark layout="stacked" size={110}/></motion.div>
 <motion.p variants={fadeUp} className="text-xs sm:text-sm uppercase tracking-[.22em] text-basira-cream-dim font-bold mb-4" dir="ltr">The Truth Behind the Stock Market</motion.p>
 <motion.h1 variants={fadeUp} className="text-4xl sm:text-5xl lg:text-7xl font-black leading-[1.08] tracking-tight max-w-4xl">{t("landingHeroA")}<span className="block text-basira-cream/75 mt-2">{t("landingHeroB")}</span></motion.h1>
 <motion.p variants={fadeUp} className="mt-7 text-lg lg:text-xl text-basira-cream-dim leading-8 max-w-2xl mx-auto lg:mx-0">{t("landingSub")}</motion.p>

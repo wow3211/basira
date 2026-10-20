@@ -13,11 +13,11 @@ function prefersReducedMotion() {
   try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
 }
 
-export default function Wordmark({ height = 48, className = "", replayOnHover = true, delay = 0.25 }) {
+export default function Wordmark({ height = 48, className = "", replayOnHover = true, delay = 0.25, animated = true }) {
   const uid = useId().replace(/:/g, "");
   const [run, setRun] = useState(0);
-  const [still, setStill] = useState(false);
-  useEffect(() => { setStill(prefersReducedMotion()); }, []);
+  const [still, setStill] = useState(!animated);
+  useEffect(() => { if (animated) setStill(prefersReducedMotion()); }, [animated]);
 
   const ease = [0.45, 0.05, 0.25, 1];
   const width = Math.round((height * VB.w) / VB.h);
@@ -45,16 +45,16 @@ export default function Wordmark({ height = 48, className = "", replayOnHover = 
         <g clipPath={`url(#clip-${uid})`}>
           <path d={WORD} fill="currentColor" />
           {!still && (
-            <motion.path d={WORD} fill="#D4B46A" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 1.1, delay: delay + DURATION * 0.55, ease: "easeOut" }} />
+            <motion.path d={WORD} fill="rgb(var(--basira-gold))" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 1.1, delay: delay + DURATION * 0.55, ease: "easeOut" }} />
           )}
         </g>
 
         {!still && (
           <motion.g initial={{ x: 0, y: 0, opacity: 0 }} animate={{ x: -VB.w, y: [0, -60, 20, -70, 10, -50, 0], opacity: [0, 1, 1, 1, 1, 0] }} transition={{ x: t, y: { ...t, ease: "easeInOut" }, opacity: { ...t, times: [0, 0.04, 0.5, 0.9, 0.97, 1] } }}>
             <g transform={`translate(${RIGHT} -120)`}>
-              <circle r="46" fill="#D4B46A" opacity=".22" />
-              <circle r="20" fill="#D4B46A" />
-              <path d="M0 0 L190 -210" stroke="#D4B46A" strokeWidth="14" strokeLinecap="round" opacity=".85" />
+              <circle r="46" fill="rgb(var(--basira-gold))" opacity=".22" />
+              <circle r="20" fill="rgb(var(--basira-gold))" />
+              <path d="M0 0 L190 -210" stroke="rgb(var(--basira-gold))" strokeWidth="14" strokeLinecap="round" opacity=".85" />
             </g>
           </motion.g>
         )}
