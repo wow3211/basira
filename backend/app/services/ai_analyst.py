@@ -28,7 +28,7 @@ MODELS_URL = "https://api.anthropic.com/v1/models"
 API_VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 # Bump when the brief's shape changes so cached briefs are rewritten.
-BRIEF_VERSION = 2
+BRIEF_VERSION = 3
 FAST_MODEL = "claude-haiku-5-5"
 
 
@@ -118,29 +118,34 @@ def _post(api_key: str, payload: dict) -> dict:
 _POINT = {
     "type": "object",
     "properties": {
-        "text": {"type": "string", "description": "One short, plain-language sentence."},
-        "sources": {"type": "array", "items": {"type": "string"}, "description": "IDs of the supporting items, e.g. N2, F, V, P."},
+        "title": {"type": "string", "description": "2-4 word headline of the point, e.g. 'High profitability'."},
+        "text": {"type": "string", "description": "ONE short plain sentence, at most 20 words."},
+        "sources": {"type": "array", "items": {"type": "string"}, "description": "IDs of the supporting items, e.g. N2, F, V, H, P."},
     },
-    "required": ["text", "sources"],
+    "required": ["title", "text", "sources"],
 }
+
+
+def _points(description: str) -> dict:
+    return {"type": "array", "items": _POINT, "description": description + " At most 3 points."}
+
 
 BRIEF_TOOL = {
     "name": "company_brief",
-    "description": "Return the company brief for a beginner investor.",
+    "description": "Return a short, scannable company report for a beginner investor.",
     "input_schema": {
         "type": "object",
         "properties": {
-            "summary": {"type": "string", "description": "2-3 sentences: what the company does and where it stands now."},
-            "value_drivers": {"type": "array", "items": _POINT, "description": "What the company did / achieved that explains its current value (results, decisions, deals). Max 4."},
-            "future_plans": {"type": "array", "items": _POINT, "description": "Plans, projects, guidance the company announced. Only if a source says so. Max 4."},
-            "challenges": {"type": "array", "items": _POINT, "description": "Problems the company faces now (legal, demand, costs, debt, competition). Max 4."},
-            "valuation_view": {"type": "string", "description": "2 sentences comparing the price with the fair-value range (item V). Say that analyst targets are expectations, not current value."},
-            "price_explanation": {
-                **_POINT,
-                "description": "Why the market prices the stock where it is today: 3-5 plain sentences. Compare the price with what the reported numbers justify (V), say what the gap implies the market expects (e.g. a P/E of 35 means investors pay 35 years of today's profit, so they expect strong growth), and explain the recent price trend (H) using the news (N..) only where the news supports it.",
-            },
+            "summary": {"type": "string", "description": "The bottom line in at most 2 short sentences (max 35 words)."},
+            "strengths": _points("The most important strengths: results, finances, achievements that built today's value."),
+            "risks": _points("The most important current problems or risks (legal, demand, costs, debt, competition)."),
+            "plans": _points("Announced plans, projects, investments or guidance. Empty if the sources mention none."),
+            "why_price": _points(
+                "Why the market prices the stock where it is: compare the price with what the reported numbers justify (V), "
+                "what the gap implies investors expect (explain P/E simply), and the recent trend (H) with news only where it supports it."
+            ),
         },
-        "required": ["summary", "value_drivers", "future_plans", "challenges", "valuation_view", "price_explanation"],
+        "required": ["summary", "strengths", "risks", "plans", "why_price"],
     },
 }
 
@@ -150,6 +155,9 @@ Rules:
 - Every point must cite the IDs of the items that support it: N1..Nn for news articles, F for the financial statement and ratios, V for the fair-value calculation, H for the price history, P for the company profile.
 - A future plan or a challenge must be supported by a news item (N..) or the profile (P). If the data has none, return an empty list - that is better than guessing.
 - Plain, neutral language. Short sentences. Explain any finance term in a few words.
+- Be brief: a reader should finish the whole report in under one minute. Each fact appears only once in the whole report - never repeat it in another section.
+- Ignore any article that is mainly about another company or the market in general.
+- Pick only the points that matter most; fewer, stronger points are better than many.
 - Educational only: never say buy, sell or hold, and never predict the price.
 - Write every text field in {language}."""
 
@@ -223,12 +231,13 @@ def build_context(company: dict, statement: dict | None, ratios: list[dict], val
 
 
 def clean_brief(raw: dict, valid_ids: set[str]) -> dict:
-    """Drops any point that cites nothing, or only IDs we never provided;
-    plans/challenges must rest on a news item or the profile."""
+    """Keeps at most 3 points per section and drops any point that cites
+    nothing, or only IDs we never provided; risks and plans must rest on a
+    news item or the company profile, not on our own numbers alone."""
 
     def keep(points, need_text_source: bool) -> list[dict]:
         out = []
-        for p in (points or [])[:4]:
+        for p in (points or [])[:3]:
             if not isinstance(p, dict) or not str(p.get("text", "")).strip():
                 continue
             sources = [s.strip().upper() for s in p.get("sources") or [] if isinstance(s, str)]
@@ -237,16 +246,15 @@ def clean_brief(raw: dict, valid_ids: set[str]) -> dict:
                 continue
             if need_text_source and not any(s == "P" or s.startswith("N") for s in sources):
                 continue
-            out.append({"text": p["text"].strip(), "sources": sources})
+            out.append({"title": str(p.get("title") or "").strip(), "text": p["text"].strip(), "sources": sources})
         return out
 
     return {
         "summary": str(raw.get("summary") or "").strip(),
-        "value_drivers": keep(raw.get("value_drivers"), False),
-        "future_plans": keep(raw.get("future_plans"), True),
-        "challenges": keep(raw.get("challenges"), True),
-        "valuation_view": str(raw.get("valuation_view") or "").strip() if "V" in valid_ids else "",
-        "price_explanation": (keep([raw.get("price_explanation")], False) or [None])[0],
+        "strengths": keep(raw.get("strengths"), False),
+        "risks": keep(raw.get("risks"), False),
+        "plans": keep(raw.get("plans"), True),
+        "why_price": keep(raw.get("why_price"), False),
         "version": BRIEF_VERSION,
     }
 
@@ -259,7 +267,7 @@ def generate_brief(api_key: str, lang: str, context: str, valid_ids: set[str], m
         _SYSTEM.format(language=language),
         "Here is everything Basira knows about this company. Write the brief.\n\n" + context,
         BRIEF_TOOL,
-        max_tokens=6000,
+        max_tokens=4000,
     )
     brief = clean_brief(raw, valid_ids)
     brief["model"] = model

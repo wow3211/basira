@@ -2,10 +2,12 @@
 export const translations = {
   ar: {
     brand: "بصيرة",
+    reportEvidence: "الأدلة المحسوبة من النسب والأخبار ({n})",
+    aiDisclaimerShort: "مولَّد بالذكاء الاصطناعي من المصادر المرقّمة، وقد يخطئ. لأغراض تعليمية وليس نصيحة استثمارية.",
     reportTitle: "تقرير بصيرة التحليلي",
     reportSub: "مبني على النسب المالية والأخبار، وكل نقطة معها دليلها.",
     reportSubAi: "النسب المالية والأخبار مع تحليل الذكاء الاصطناعي في تقرير واحد، وكل نقطة مرتبطة بمصدرها.",
-    reportWhyPrice: "لماذا يُقيَّم السهم بسعره الحالي؟",
+    reportWhyPrice: "لماذا هذا السعر؟",
     reportStrengths: "نقاط القوة",
     reportRisks: "المخاطر والتحديات",
     reportTagEvidence: "دليل",
@@ -262,10 +264,12 @@ export const translations = {
 
   en: {
     brand: "Basira",
+    reportEvidence: "Calculated evidence from ratios and news ({n})",
+    aiDisclaimerShort: "AI-generated from the numbered sources and may be wrong. Educational, not investment advice.",
     reportTitle: "Basira analysis report",
     reportSub: "Built from financial ratios and news; every point shows its evidence.",
     reportSubAi: "Financial ratios, news and AI analysis in one report; every point links to its source.",
-    reportWhyPrice: "Why is the stock priced where it is?",
+    reportWhyPrice: "Why this price?",
     reportStrengths: "Strengths",
     reportRisks: "Risks & challenges",
     reportTagEvidence: "evidence",

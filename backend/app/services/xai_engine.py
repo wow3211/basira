@@ -33,6 +33,7 @@ _RISK_RANK = {"Low": 0, "Medium": 1, "High": 2}
 # card - bounded so one very newsy stock doesn't flood the thesis card with
 # dozens of bullet points.
 _MAX_NEWS_EVIDENCE = 10
+_MAX_NEWS_PER_CATEGORY = 2
 
 
 def generate_thesis(db: Session, asset_id: str) -> InvestmentThesisCard | None:
@@ -113,19 +114,25 @@ def generate_thesis(db: Session, asset_id: str) -> InvestmentThesisCard | None:
     )
     # Same story syndicated to several sites must count once, not three times.
     recent_articles = dedupe_rows(recent_articles, _MAX_NEWS_EVIDENCE)
+    # Only the two strongest positive and two strongest negative stories become
+    # evidence (strength x relevance) - the full list stays in the news section.
+    by_category: dict[str, list] = {"strength": [], "risk": []}
     for article in recent_articles:
         category = classify_sentiment(article.sentiment_score)
-        if category is None:
-            continue
-        db.add(
-            Evidence(
-                thesis_card_id=card.id,
-                description=article.get_explanation(),
-                category=category,
-                supporting_data_type="news",
-                news_article_id=article.id,
+        if category is not None:
+            by_category[category].append(article)
+    for category, articles in by_category.items():
+        articles.sort(key=lambda a: abs(a.sentiment_score) * (a.relevance_score or 0.5), reverse=True)
+        for article in articles[:_MAX_NEWS_PER_CATEGORY]:
+            db.add(
+                Evidence(
+                    thesis_card_id=card.id,
+                    description=article.get_explanation(),
+                    category=category,
+                    supporting_data_type="news",
+                    news_article_id=article.id,
+                )
             )
-        )
 
     db.commit()
     db.refresh(card)

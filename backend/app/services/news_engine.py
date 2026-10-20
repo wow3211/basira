@@ -87,7 +87,7 @@ def select_articles(articles: list[dict], limit: int = 10, now: _dt | None = Non
     return kept[:limit]
 
 
-def dedupe_rows(rows: list, limit: int = 10, min_relevance: float = 0.30) -> list:
+def dedupe_rows(rows: list, limit: int = 10, min_relevance: float = 0.50) -> list:
     """Same idea as select_articles() but for stored NewsArticle rows (newest
     first): hides duplicates and low-relevance rows already in the database,
     including any saved before these quality rules existed."""

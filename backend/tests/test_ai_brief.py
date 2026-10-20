@@ -6,19 +6,20 @@ from app.services import ai_analyst
 from tests.test_assets import FAKE_NEWS_MIXED, _register_and_login, _stub_alpha_vantage
 
 
-def test_clean_brief_drops_unsupported_points():
+def test_clean_brief_drops_unsupported_points_and_caps_length():
     raw = {
         "summary": "S",
-        "value_drivers": [{"text": "Profit grew", "sources": ["F"]}, {"text": "Made up", "sources": ["N99"]}],
-        "future_plans": [{"text": "New plant", "sources": ["N1"]}, {"text": "Only numbers", "sources": ["F"]}],
-        "challenges": [{"text": "No source", "sources": []}],
-        "valuation_view": "V text",
+        "strengths": [{"title": "Profit", "text": "Profit grew", "sources": ["F"]}, {"title": "X", "text": "Made up", "sources": ["N99"]}],
+        "risks": [{"title": "R", "text": f"risk {i}", "sources": ["N1"]} for i in range(5)],
+        "plans": [{"title": "Plant", "text": "New plant", "sources": ["N1"]}, {"title": "N", "text": "Only numbers", "sources": ["F"]}],
+        "why_price": [{"title": "Growth", "text": "Investors expect growth", "sources": ["V", "H"]}],
     }
-    brief = ai_analyst.clean_brief(raw, {"P", "F", "V", "N1"})
-    assert [p["text"] for p in brief["value_drivers"]] == ["Profit grew"]
-    assert [p["text"] for p in brief["future_plans"]] == ["New plant"]
-    assert brief["challenges"] == []
-    assert brief["valuation_view"] == "V text"
+    brief = ai_analyst.clean_brief(raw, {"P", "F", "V", "H", "N1"})
+    assert [p["text"] for p in brief["strengths"]] == ["Profit grew"]
+    assert len(brief["risks"]) == 3
+    assert [p["text"] for p in brief["plans"]] == ["New plant"]
+    assert brief["why_price"][0]["title"] == "Growth"
+    assert brief["version"] == ai_analyst.BRIEF_VERSION
 
 
 def test_brief_unavailable_without_key(client, monkeypatch):
@@ -52,20 +53,19 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
         assert "[N1]" in user and "[F]" in user  # grounded context was sent
         return {
             "summary": "ملخص",
-            "value_drivers": [{"text": "نمو الأرباح", "sources": ["F", "N1"]}],
-            "future_plans": [{"text": "خطة", "sources": ["N1"]}],
-            "challenges": [{"text": "تحقيق تنظيمي", "sources": ["N2"]}, {"text": "مختلق", "sources": ["N42"]}],
-            "valuation_view": "",
-            "price_explanation": {"text": "السوق يتوقع نمواً", "sources": ["H", "N1"]},
+            "strengths": [{"title": "أرباح", "text": "نمو الأرباح", "sources": ["F", "N1"]}],
+            "plans": [{"title": "خطة", "text": "خطة", "sources": ["N1"]}],
+            "risks": [{"title": "تحقيق", "text": "تحقيق تنظيمي", "sources": ["N2"]}, {"title": "x", "text": "مختلق", "sources": ["N42"]}],
+            "why_price": [{"title": "توقعات", "text": "السوق يتوقع نمواً", "sources": ["H", "N1"]}],
         }
 
     monkeypatch.setattr(ai_analyst, "_call_tool", fake_call)
     first = client.get("/api/assets/AAPL/brief?lang=ar", headers=headers).json()
     assert first["available"] and first["cached"] is False
     brief = first["brief"]
-    assert [c["text"] for c in brief["challenges"]] == ["تحقيق تنظيمي"]
+    assert [c["text"] for c in brief["risks"]] == ["تحقيق تنظيمي"]
     assert brief["sources"]["N1"]["url"].startswith("https://example.com/")
-    assert brief["price_explanation"] == {"text": "السوق يتوقع نمواً", "sources": ["H", "N1"]}
+    assert brief["why_price"] == [{"title": "توقعات", "text": "السوق يتوقع نمواً", "sources": ["H", "N1"]}]
     assert "[H]" in calls[0]
 
     second = client.get("/api/assets/AAPL/brief?lang=ar", headers=headers).json()

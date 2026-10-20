@@ -205,8 +205,9 @@ def get_cash_flow_history(symbol: str, api_key: str, years: int = 4) -> list[dic
 
 
 # Articles whose relevance to the ticker is below this are mostly market
-# round-ups that mention the company in passing - they add noise, not insight.
-MIN_RELEVANCE = 0.30
+# round-ups or stories about other companies that mention this one in
+# passing (e.g. "Meta, NVIDIA and Microsoft" lists) - noise, not insight.
+MIN_RELEVANCE = 0.50
 
 
 def get_news_sentiment(symbol: str, api_key: str, limit: int = 10) -> list[dict]:
