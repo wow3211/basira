@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import Logo from "./Logo";
+import Wordmark from "./Wordmark";
+import { useEffect, useState } from "react";
 import { useLang } from "../i18n/LanguageContext";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -13,13 +14,12 @@ export default function Navbar(){
   const location=useLocation();
   const {t,lang,setLang}=useLang();
   const {theme,toggleTheme}=useTheme();
+  const [scrolled,setScrolled]=useState(false);
+  useEffect(()=>{const f=()=>setScrolled(window.scrollY>8);f();window.addEventListener("scroll",f,{passive:true});return()=>window.removeEventListener("scroll",f)},[]);
   const navClass=(path)=>`hidden md:inline-flex px-3 py-2 rounded-xl font-semibold ${location.pathname===path?"bg-basira-cream/10 text-basira-cream":"text-basira-cream-dim hover:text-basira-cream hover:bg-basira-cream/5"}`;
-  return <nav className="sticky top-0 z-50 border-b border-basira-cream/10 basira-glass">
+  return <nav className={`sticky top-0 z-50 border-b transition-all duration-300 ${scrolled?"border-basira-cream/10 basira-glass":"border-transparent bg-transparent"}`}>
     <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
-      <Link to="/" className="flex items-center gap-3 group">
-        <div className="rounded-xl overflow-hidden ring-1 ring-basira-cream/10 group-hover:ring-basira-cream/25"><Logo size="sm" animated={false} className="!h-11"/></div>
-        <div className="leading-tight"><span className="block font-black text-lg tracking-tight">{t("brand")}</span><span className="hidden sm:block text-[10px] uppercase tracking-[.18em] text-basira-cream-dim" dir="ltr">The Truth Behind the Stock Market</span></div>
-      </Link>
+      <Link to="/" className="flex items-center gap-3 group" aria-label={t("brand")}><Wordmark height={52}/><span className="hidden sm:block text-[10px] uppercase tracking-[.18em] text-basira-cream-dim" dir="ltr">The Truth Behind<br/>the Stock Market</span></Link>
       <div className="flex items-center gap-1.5 sm:gap-2 text-sm">
         {user&&<><Link to="/dashboard" className={navClass("/dashboard")}>{t("navDashboard")}</Link><Link to="/watchlist" className={navClass("/watchlist")}>{t("navWatchlist")}</Link>{isAdmin&&<Link to="/admin" className={navClass("/admin")}>{t("navAdmin")}</Link>}</>}
         <button onClick={toggleTheme} className="w-10 h-10 rounded-xl border border-basira-cream/15 hover:border-basira-cream/30 hover:bg-basira-cream/10 grid place-items-center" aria-label={theme==="dark"?t("themeLight"):t("themeDark")} title={theme==="dark"?t("themeLight"):t("themeDark")}>{theme==="dark"?<SunIcon/>:<MoonIcon/>}</button>

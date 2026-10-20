@@ -241,13 +241,15 @@ export default function Dashboard() {
   }
 
   const latestPrice = asset?.prices?.[0];
+  const prevPrice = asset?.prices?.[1];
+  const dayChange = latestPrice && prevPrice && prevPrice.close_price ? ((latestPrice.close_price - prevPrice.close_price) / prevPrice.close_price) * 100 : null;
   const latestStatement = asset?.financial_statements?.[0];
   const thesis = asset?.investment_thesis;
   const ratios = asset?.financial_ratios || [];
   const newsArticles = asset?.news_articles || [];
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-16">
+    <div className="max-w-5xl mx-auto px-6 py-12">
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
         <h1 className="text-3xl font-bold mb-2">{t("welcome", { name: user?.full_name })}</h1>
         <p className="text-basira-cream-dim mb-8">{t("searchHint")}</p>
@@ -371,13 +373,11 @@ export default function Dashboard() {
               )}
 
               <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8 space-y-6">
-                <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div>
-                    <div className="flex items-baseline gap-3 flex-wrap">
-                      <h2 className="text-2xl font-bold" dir="ltr">
-                        {asset.ticker}
-                      </h2>
-                      <span className="text-basira-cream-dim">{asset.asset_name}</span>
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <h2 className="text-3xl font-black tracking-tight" dir="ltr">{asset.asset_name || asset.ticker}</h2>
+                      <span dir="ltr" className="px-2.5 py-1 rounded-lg bg-basira-cream/10 text-sm font-bold">{asset.ticker}</span>
                     </div>
                     <p className="text-sm text-basira-cream-dim/70 mt-1">
                       {[asset.sector, asset.exchange].filter(Boolean).join(" · ") || "—"}
@@ -388,30 +388,42 @@ export default function Dashboard() {
                       type="button"
                       onClick={handleToggleWatch}
                       disabled={watchBusy}
-                      className={`text-xs px-3 py-2 rounded-lg border transition-colors disabled:opacity-50 ${
+                      title={watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
+                      aria-label={watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
+                      aria-pressed={watched.has(asset.ticker)}
+                      className={`w-11 h-11 rounded-xl border grid place-items-center transition-all disabled:opacity-50 hover:-translate-y-0.5 ${
                         watched.has(asset.ticker)
-                          ? "border-yellow-400/40 text-yellow-300 bg-yellow-500/10 hover:bg-yellow-500/20"
+                          ? "border-yellow-400/40 text-yellow-300 bg-yellow-500/10"
                           : "border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10"
                       }`}
                     >
-                      {watched.has(asset.ticker) ? t("watchIn") : t("watchAdd")}
+                      <StarIcon filled={watched.has(asset.ticker)} />
                     </button>
-                  <button
-                    type="button"
-                    onClick={handleForceRefresh}
-                    disabled={refreshing}
-                    className="text-xs px-3 py-2 rounded-lg border border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10 transition-colors disabled:opacity-50"
-                    title={t("refreshTitle")}
-                  >
-                    {refreshing ? t("refreshing") : t("refresh")}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleForceRefresh}
+                      disabled={refreshing}
+                      title={t("refreshTitle")}
+                      aria-label={t("refresh")}
+                      className="w-11 h-11 rounded-xl border border-basira-cream/20 text-basira-cream-dim hover:bg-basira-cream/10 grid place-items-center transition-colors disabled:opacity-50"
+                    >
+                      <RefreshIcon spinning={refreshing} />
+                    </button>
                   </div>
                 </div>
 
                 {latestPrice ? (
                   <>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    <Stat label={t("lastClose")} value={formatMoney(latestPrice.close_price, asset.currency)} />
+                  <div dir="ltr" className="flex items-baseline gap-3 flex-wrap">
+                    <span className="text-5xl font-black tracking-tight">{formatNumber(latestPrice.close_price)}</span>
+                    <span className="text-lg text-basira-cream-dim font-semibold">{asset.currency || "USD"}</span>
+                    {dayChange !== null && (
+                      <span className={`text-base font-bold ${dayChange >= 0 ? "text-green-400" : "text-red-400"}`}>
+                        {dayChange >= 0 ? "▲" : "▼"} {Math.abs(dayChange).toFixed(2)}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <Stat label={t("high")} value={formatMoney(latestPrice.high_price, asset.currency)} />
                     <Stat label={t("low")} value={formatMoney(latestPrice.low_price, asset.currency)} />
                     <Stat label={t("volume")} value={formatNumber(latestPrice.volume)} />
@@ -514,9 +526,25 @@ export default function Dashboard() {
   );
 }
 
+function StarIcon({ filled }) {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9 6.7 19.6l1-5.8-4.2-4.1 5.9-.9L12 3.5Z" />
+    </svg>
+  );
+}
+
+function RefreshIcon({ spinning }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`w-5 h-5 ${spinning ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" />
+    </svg>
+  );
+}
+
 function Stat({ label, value }) {
   return (
-    <div>
+    <div className="rounded-xl bg-basira-navy px-4 py-3">
       <p className="text-xs text-basira-cream-dim/70 mb-1">{label}</p>
       <p className="font-bold" dir="ltr">
         {value}

@@ -5,16 +5,9 @@ import { getWatchlist, removeFromWatchlist } from "../api/watchlist";
 import { useLang } from "../i18n/LanguageContext";
 import { formatMoney } from "../utils/money";
 
-function formatDate(value) {
-  try {
-    return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value));
-  } catch {
-    return "—";
-  }
-}
-
-// UC06 - the user's saved assets. Clicking a row opens that stock on the
-// dashboard (via ?ticker=), so the watchlist is a shortcut, not a dead end.
+// UC06 - kept deliberately simple, like the lists on Google Finance/Yahoo:
+// one row per stock (name, price) and a star to take it off. Clicking a row
+// opens that stock on the dashboard.
 export default function Watchlist() {
   const { t } = useLang();
   const [items, setItems] = useState(null);
@@ -25,6 +18,7 @@ export default function Watchlist() {
     getWatchlist()
       .then(setItems)
       .catch(() => setError(t("wlErrLoad")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleRemove(ticker) {
@@ -40,56 +34,45 @@ export default function Watchlist() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-16">
+    <div className="max-w-3xl mx-auto px-6 py-12">
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-        <h1 className="text-3xl font-bold mb-2">{t("wlTitle")}</h1>
-        <p className="text-basira-cream-dim mb-8">{t("wlSub")}</p>
+        <h1 className="text-3xl font-black mb-6">{t("wlTitle")}</h1>
 
-        {error && (
-          <div className="rounded-xl border border-red-400/30 bg-red-500/10 text-red-200 p-4 mb-6">{error}</div>
-        )}
-
+        {error && <div className="rounded-xl border border-red-400/30 bg-red-500/10 text-red-200 p-4 mb-6">{error}</div>}
         {items === null && !error && <p className="text-basira-cream-dim">{t("wlLoading")}</p>}
 
         {items && items.length === 0 && (
-          <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-8">
-            <p className="text-basira-cream-dim leading-relaxed">
-              {t("wlEmptyA")} <Link to="/dashboard" className="underline">{t("wlEmptyLink")}</Link> {t("wlEmptyB")}
-            </p>
-          </div>
+          <p className="text-basira-cream-dim leading-relaxed py-10 text-center">
+            {t("wlEmptyA")} <Link to="/dashboard" className="underline">{t("wlEmptyLink")}</Link> {t("wlEmptyB")}
+          </p>
         )}
 
-        <div className="space-y-3">
-          {items?.map((item) => (
-            <div
-              key={item.ticker}
-              className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light p-5 flex items-center justify-between gap-4 flex-wrap"
-            >
-              <Link to={`/dashboard?ticker=${encodeURIComponent(item.ticker)}`} className="flex-1 min-w-[200px]">
-                <div className="flex items-baseline gap-3 flex-wrap">
-                  <span className="text-xl font-bold" dir="ltr">
-                    {item.ticker}
-                  </span>
-                  <span dir="ltr" className="text-basira-cream-dim text-sm">{item.asset_name}</span>
-                </div>
-                <p className="text-xs text-basira-cream-dim/70 mt-1">
-                  {[item.sector, item.exchange].filter(Boolean).join(" · ") || "—"} · {t("wlAdded")} {formatDate(item.date_added)}
-                </p>
-              </Link>
-              <div className="text-end" dir="ltr">
-                <p className="font-bold">{item.latest_close !== null ? formatMoney(item.latest_close, item.currency) : "—"}</p>
-                <p className="text-xs text-basira-cream-dim/70">{item.latest_price_date || ""}</p>
+        {items && items.length > 0 && (
+          <div className="rounded-2xl border border-basira-cream/10 bg-basira-navy-light divide-y divide-basira-cream/10 overflow-hidden">
+            {items.map((item) => (
+              <div key={item.ticker} className="flex items-center gap-3 px-5 py-4 hover:bg-basira-cream/5 transition-colors">
+                <Link to={`/dashboard?ticker=${encodeURIComponent(item.ticker)}`} className="flex-1 min-w-0 flex items-center justify-between gap-4">
+                  <div className="min-w-0" dir="ltr">
+                    <p className="font-bold truncate">{item.asset_name || item.ticker}</p>
+                    <p className="text-xs text-basira-cream-dim">{item.ticker}</p>
+                  </div>
+                  <p className="font-bold shrink-0" dir="ltr">
+                    {item.latest_close !== null ? formatMoney(item.latest_close, item.currency) : "—"}
+                  </p>
+                </Link>
+                <button
+                  onClick={() => handleRemove(item.ticker)}
+                  disabled={busy === item.ticker}
+                  title={t("wlDelete")}
+                  aria-label={t("wlDelete")}
+                  className="w-9 h-9 shrink-0 rounded-lg text-yellow-300 hover:bg-yellow-500/10 grid place-items-center transition-colors disabled:opacity-50"
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9 6.7 19.6l1-5.8-4.2-4.1 5.9-.9L12 3.5Z" /></svg>
+                </button>
               </div>
-              <button
-                onClick={() => handleRemove(item.ticker)}
-                disabled={busy === item.ticker}
-                className="text-xs px-3 py-2 rounded-lg border border-red-400/30 text-red-300 hover:bg-red-500/10 transition-colors disabled:opacity-50"
-              >
-                {busy === item.ticker ? "..." : t("wlDelete")}
-              </button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </motion.div>
     </div>
   );
