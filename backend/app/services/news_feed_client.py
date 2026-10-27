@@ -41,7 +41,7 @@ def fetch_saudi_news(name_ar: str | None, name_en: str | None, code: str, limit:
     return parse_rss(response.text, limit)
 
 
-def parse_rss(xml_text: str, limit: int = 20) -> list[dict]:
+def parse_rss(xml_text: str, limit: int = 20, default_source: str = "Google News") -> list[dict]:
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
@@ -60,7 +60,7 @@ def parse_rss(xml_text: str, limit: int = 20) -> list[dict]:
         articles.append(
             {
                 "headline": title[:500],
-                "source": (source or "Google News")[:120],
+                "source": (source or default_source)[:120],
                 "url": link[:1000],
                 "publish_date": published,
                 "sentiment_score": None,
@@ -86,21 +86,53 @@ def _parse_date(value: str | None) -> datetime | None:
     return parsed.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-# World / economy headlines (Google News "Business" section) - the events
-# that move whole markets. English and Arabic editions, free, no key.
-WORLD_FEEDS = {
-    "en": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en",
-    "ar": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ar&gl=SA&ceid=SA:ar",
+# World / economy headlines - the events that move whole markets. Several
+# free RSS feeds, so one provider blocking or redirecting a cloud server
+# (Google News sometimes sends data-centre traffic to a consent page) doesn't
+# leave the page empty. Fetched in parallel; each failure is logged and skipped.
+import logging
+from concurrent.futures import ThreadPoolExecutor
+
+logger = logging.getLogger("basira.news")
+
+WORLD_FEEDS = [
+    ("en", "CNBC", "https://www.cnbc.com/id/20910258/device/rss/rss.html"),
+    ("en", "CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html"),
+    ("en", "BBC", "https://feeds.bbci.co.uk/news/business/rss.xml"),
+    ("en", "MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
+    ("en", "Yahoo Finance", "https://finance.yahoo.com/news/rssindex"),
+    ("en", "Google News", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en"),
+    ("ar", "BBC عربي", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+    ("ar", "Google News", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ar&gl=SA&ceid=SA:ar"),
+]
+
+_HEADERS = {
+    # A normal browser-like UA: several feeds refuse obviously automated clients.
+    "User-Agent": "Mozilla/5.0 (compatible; BasiraNewsReader/1.0; +https://basira.app)",
+    "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
 }
 
 
-def fetch_world_news(lang: str, limit: int = 25) -> list[dict]:
+def _fetch_feed(lang: str, name: str, url: str, limit: int) -> list[dict]:
     try:
-        response = httpx.get(WORLD_FEEDS[lang], timeout=15.0, headers={"User-Agent": "Basira/1.0"})
+        response = httpx.get(url, timeout=10.0, headers=_HEADERS, follow_redirects=True)
         response.raise_for_status()
-    except httpx.HTTPError as exc:
-        raise NewsFeedError(f"Couldn't fetch world news: {exc}") from exc
-    items = parse_rss(response.text, limit)
+        items = parse_rss(response.text, limit, default_source=name)
+    except (httpx.HTTPError, NewsFeedError) as exc:
+        logger.warning("World news feed failed (%s %s): %s", name, url, exc)
+        return []
     for item in items:
         item["language"] = lang
+    return items
+
+
+def fetch_world_news(lang: str | None = None, limit: int = 25) -> list[dict]:
+    """Headlines from every feed (optionally one language), newest first."""
+    feeds = [f for f in WORLD_FEEDS if lang is None or f[0] == lang]
+    with ThreadPoolExecutor(max_workers=len(feeds)) as pool:
+        batches = pool.map(lambda f: _fetch_feed(f[0], f[1], f[2], limit), feeds)
+    items = [item for batch in batches for item in batch]
+    if not items:
+        raise NewsFeedError("No world news feed could be reached.")
+    items.sort(key=lambda a: a["publish_date"], reverse=True)
     return items

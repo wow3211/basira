@@ -40,9 +40,9 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
     from datetime import datetime, timedelta
 
     from app.services import news_feed_client
-    monkeypatch.setattr(news_feed_client, "fetch_world_news", lambda lang, limit=25: [
-        {"headline": "Oil jumps as refineries shut", "source": "Reuters", "url": f"https://w/{lang}1",
-         "publish_date": datetime.utcnow() - timedelta(hours=2), "language": lang}])
+    monkeypatch.setattr(news_feed_client, "fetch_world_news", lambda lang=None, limit=25: [
+        {"headline": "Oil jumps as refineries shut", "source": "Reuters", "url": "https://w/1",
+         "publish_date": datetime.utcnow() - timedelta(hours=2), "language": "en"}])
     email = "aiadmin@example.com"
     token = _register_and_login(client, email)
     engine = create_engine("sqlite:///./test_basira.db")
