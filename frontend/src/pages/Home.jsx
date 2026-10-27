@@ -5,6 +5,8 @@ import { useLang } from "../i18n/LanguageContext";
 import { getWatchlist } from "../api/watchlist";
 import { formatMoney } from "../utils/money";
 import WorldBriefCard from "../components/WorldBriefCard";
+import SectorNewsCard from "../components/SectorNewsCard";
+import WatchlistSectorNews from "../components/WatchlistSectorNews";
 
 const fadeUp = { hidden: { opacity: 0, y: 22 }, show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } } };
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.1, delayChildren: 0.15 } } };
@@ -80,15 +82,17 @@ export default function Home() {
         <motion.div
           id="world"
           initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6 }}
-          className="lg:col-span-3 scroll-mt-24"
+          className="lg:col-span-3 scroll-mt-24 space-y-6"
         >
           <WorldBriefCard />
+          <SectorNewsCard />
         </motion.div>
 
-        {/* The user's own watchlist, kept short and simple. */}
+        {/* The user's own watchlist, kept short and simple, then news for its industries. */}
+        <div className="lg:col-span-2 space-y-6 self-start">
         <motion.div
           initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6, delay: 0.08 }}
-          className="lg:col-span-2 rounded-[24px] basira-glass shadow-basira p-6 sm:p-7 flex flex-col self-start"
+          className="rounded-[24px] basira-glass shadow-basira p-6 sm:p-7 flex flex-col"
         >
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-black">{t("navWatchlist")}</h2>
@@ -116,6 +120,8 @@ export default function Home() {
             </ul>
           )}
         </motion.div>
+        <WatchlistSectorNews compact />
+        </div>
       </section>
 
       <p className="relative text-center text-xs text-basira-cream-dim/70 pb-10 px-6">{t("homeDisclaimer")}</p>

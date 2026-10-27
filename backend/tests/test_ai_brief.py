@@ -59,6 +59,8 @@ def test_brief_generated_with_sources_then_cached(client, monkeypatch):
     calls = []
 
     def fake_call(api_key, model, system, user, tool, max_tokens):
+        if tool["name"] == "tag_sectors":  # world-news sector tagging, tested separately
+            return {"items": []}
         calls.append(user)
         assert "[N1]" in user and "[F]" in user  # grounded context was sent
         return {

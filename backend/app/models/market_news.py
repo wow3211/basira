@@ -22,6 +22,8 @@ class MarketNews(Base):
     language: Mapped[str | None] = mapped_column(String(5), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     sentiment_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Sector keys from services/sectors.py, e.g. ["energy", "macro"].
+    sectors: Mapped[list | None] = mapped_column(JSON, nullable=True)
     retrieved_date: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

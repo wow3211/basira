@@ -409,5 +409,53 @@ def score_headlines(api_key: str, company_name: str, headlines: list[str], model
     return results
 
 
+def tag_sectors(api_key: str, headlines: list[str], keys: list[str], model: str = FAST_MODEL) -> dict[int, list[str]]:
+    """{index: [sector keys]} for world headlines. Unknown keys are dropped."""
+    if not headlines:
+        return {}
+    tool = {
+        "name": "tag_sectors",
+        "description": "Tag each headline with the market sectors it affects.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "integer"},
+                            "sectors": {"type": "array", "items": {"type": "string", "enum": keys}},
+                        },
+                        "required": ["id", "sectors"],
+                    },
+                }
+            },
+            "required": ["items"],
+        },
+    }
+    numbered = "\n".join(f"{i}. {h}" for i, h in enumerate(headlines))
+    raw = _call_tool(
+        api_key,
+        model,
+        "You tag business and world news headlines (Arabic or English) with the market sectors they can affect. "
+        "Use 1-3 sectors per headline. 'macro' = the whole economy or market (rates, inflation, jobs, indices, trade policy). "
+        "Tag a sector only when the headline clearly concerns it.",
+        f"Sectors: {', '.join(keys)}\nHeadlines:\n{numbered}",
+        tool,
+        max_tokens=4000,
+    )
+    out: dict[int, list[str]] = {}
+    for item in raw.get("items") or []:
+        try:
+            idx = int(item["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        tags = [t for t in dict.fromkeys(item.get("sectors") or []) if t in keys][:3]
+        if 0 <= idx < len(headlines) and tags:
+            out[idx] = tags
+    return out
+
+
 def dumps(value) -> str:  # small helper for logging/debugging
     return json.dumps(value, ensure_ascii=False, default=str)

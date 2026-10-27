@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { getWatchlist, removeFromWatchlist } from "../api/watchlist";
 import { useLang } from "../i18n/LanguageContext";
 import { formatMoney } from "../utils/money";
+import WatchlistSectorNews from "../components/WatchlistSectorNews";
 
 // UC06 - kept deliberately simple, like the lists on Google Finance/Yahoo:
 // one row per stock (name, price) and a star to take it off. Clicking a row
@@ -71,6 +72,11 @@ export default function Watchlist() {
                 </button>
               </div>
             ))}
+          </div>
+        )}
+        {items && items.length > 0 && (
+          <div className="mt-8">
+            <WatchlistSectorNews />
           </div>
         )}
       </motion.div>

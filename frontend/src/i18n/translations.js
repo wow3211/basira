@@ -2,6 +2,12 @@
 export const translations = {
   ar: {
     brand: "بصيرة",
+    sectorNewsTitle: "الأخبار حسب القطاع",
+    sectorAll: "الكل",
+    sectorEmpty: "لا توجد أخبار حديثة لهذا القطاع.",
+    wlSectorTitle: "أخبار قطاعات قائمتك",
+    wlSectorSub: "آخر الأخبار في القطاعات اللي تنتمي لها أسهمك.",
+    wlSectorEmpty: "لا توجد أخبار حديثة لهذا القطاع الآن.",
     thNumbers: "بالأرقام",
     thWorld: "العالم وتأثيره على السهم",
     thWhatHappening: "ماذا يحدث؟",
@@ -276,6 +282,12 @@ export const translations = {
 
   en: {
     brand: "Basira",
+    sectorNewsTitle: "News by industry",
+    sectorAll: "All",
+    sectorEmpty: "No recent news for this industry.",
+    wlSectorTitle: "News for your industries",
+    wlSectorSub: "The latest headlines in the industries your stocks belong to.",
+    wlSectorEmpty: "No recent news for this industry right now.",
     thNumbers: "By the numbers",
     thWorld: "World events & this stock",
     thWhatHappening: "What's happening?",
