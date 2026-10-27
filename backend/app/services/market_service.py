@@ -9,6 +9,7 @@ and rewritten only when newer headlines arrived.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -18,6 +19,8 @@ from app.models.market_news import AppCache, MarketNews
 from app.services import ai_analyst, news_feed_client
 from app.services.asset_ingestion import resolve_ai_key
 from app.services.news_engine import select_articles
+
+logger = logging.getLogger(__name__)
 
 NEWS_TTL_HOURS = 6
 MAX_AGE_DAYS = 3
@@ -39,14 +42,21 @@ def _set_cache(db: Session, key: str, value: dict) -> None:
 
 def refresh_world_news(db: Session, force: bool = False) -> None:
     stamp = _cache(db, "world_news_fetched_at")
-    if stamp and not force and datetime.utcnow() - stamp.updated_at < timedelta(hours=NEWS_TTL_HOURS):
+    # A previous attempt that found nothing (feed unreachable) must not block
+    # retries for hours, so only a stamp with count > 0 counts as fresh.
+    fresh = bool(stamp and (stamp.value or {}).get("count"))
+    if fresh and not force and datetime.utcnow() - stamp.updated_at < timedelta(hours=NEWS_TTL_HOURS):
         return
     items: list[dict] = []
     for lang in ("en", "ar"):
         try:
             items += news_feed_client.fetch_world_news(lang)
-        except news_feed_client.NewsFeedError:
+        except news_feed_client.NewsFeedError as exc:
+            logger.warning("World news feed (%s) failed: %s", lang, exc)
             continue
+    if not items:
+        logger.warning("World news: no headlines fetched; will retry on next request")
+        return
     for item in select_articles(items, limit=60):
         if db.query(MarketNews).filter(MarketNews.url == item["url"]).first():
             continue
