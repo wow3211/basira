@@ -2,6 +2,7 @@
 export const translations = {
   ar: {
     brand: "بصيرة",
+    newsLoadFailed: "تعذّر تحميل الأخبار من الخادم. تأكد إن آخر تحديث للخادم انرفع، وحدّث الصفحة.",
     sectorNewsTitle: "الأخبار حسب القطاع",
     sectorAll: "الكل",
     sectorEmpty: "لا توجد أخبار حديثة لهذا القطاع.",
@@ -282,6 +283,7 @@ export const translations = {
 
   en: {
     brand: "Basira",
+    newsLoadFailed: "Couldn't load news from the server. Make sure the latest backend update is deployed, then refresh.",
     sectorNewsTitle: "News by industry",
     sectorAll: "All",
     sectorEmpty: "No recent news for this industry.",

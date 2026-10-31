@@ -11,7 +11,7 @@ export default function WatchlistSectorNews({ compact = false }) {
   const [groups, setGroups] = useState(null);
 
   useEffect(() => {
-    getWatchlistNews(lang).then(setGroups).catch(() => setGroups([]));
+    getWatchlistNews(lang).then(setGroups).catch(() => setGroups({ failed: true }));
   }, [lang]);
 
   return (
@@ -21,8 +21,9 @@ export default function WatchlistSectorNews({ compact = false }) {
         <p className="text-xs text-basira-cream-dim mt-1">{t("wlSectorSub")}</p>
       </div>
       {groups === null && <div className="h-16 rounded-xl bg-basira-cream/5 animate-pulse" />}
-      {groups && groups.length === 0 && <p className="text-sm text-basira-cream-dim leading-7">{t("homeWatchEmpty")}</p>}
-      {groups?.map((g) => (
+      {groups?.failed && <p className="text-sm text-red-300 leading-7">{t("newsLoadFailed")}</p>}
+      {Array.isArray(groups) && groups.length === 0 && <p className="text-sm text-basira-cream-dim leading-7">{t("homeWatchEmpty")}</p>}
+      {Array.isArray(groups) && groups.map((g) => (
         <section key={g.key} className="rounded-xl bg-basira-navy/60 p-4 space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-black text-basira-gold">{g.label}</h3>

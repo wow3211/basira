@@ -15,7 +15,7 @@ export default function SectorNewsCard() {
     setData((d) => (d ? { ...d, loading: true } : null));
     getMarketNews(sector, lang)
       .then((d) => alive && setData(d))
-      .catch(() => alive && setData({ sectors: [], items: [] }));
+      .catch(() => alive && setData({ sectors: [], items: [], failed: true }));
     return () => {
       alive = false;
     };
@@ -45,7 +45,7 @@ export default function SectorNewsCard() {
         <div className="space-y-2">{[90, 70, 80].map((w) => <div key={w} className="h-3 rounded bg-basira-cream/10 animate-pulse" style={{ width: `${w}%` }} />)}</div>
       ) : (
         <div className={data.loading ? "opacity-50 transition-opacity" : ""}>
-          <NewsList items={(data.items || []).slice(0, 12)} emptyText={t("sectorEmpty")} />
+          <NewsList items={(data.items || []).slice(0, 12)} emptyText={data.failed ? t("newsLoadFailed") : t("sectorEmpty")} />
         </div>
       )}
     </article>
