@@ -19,10 +19,18 @@ export async function getWatchlistNews(lang = "ar") {
   return data;
 }
 
-// A group of companies compared on official quarterly figures (SEC filings),
-// explained by the AI. Returns { data, brief, available, cached?, error? }.
-export async function getSectorStudy(group = "ai_giants", lang = "ar", force = false) {
-  const { data } = await apiClient.get("/api/market/study", { params: { group, lang, force }, timeout: 180000 });
+// Companies compared on official quarterly figures (SEC filings), explained by
+// the AI. `choice` = { group } for a ready sector group or { tickers: "AAPL,NVDA" }.
+// Returns { data, brief, available, cached?, error? }.
+export async function getSectorStudy(choice = { group: "ai_giants" }, lang = "ar", force = false) {
+  const params = { lang, force, ...(choice.tickers ? { tickers: choice.tickers } : { group: choice.group }) };
+  const { data } = await apiClient.get("/api/market/study", { params, timeout: 180000 });
+  return data;
+}
+
+// The ready-made sector groups for the study picker.
+export async function getStudyGroups(lang = "ar") {
+  const { data } = await apiClient.get("/api/market/study/groups", { params: { lang } });
   return data;
 }
 

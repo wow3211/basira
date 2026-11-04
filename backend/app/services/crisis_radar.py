@@ -23,7 +23,10 @@ from app.models.company_insight import CompanyInsight
 from app.models.market_news import AppCache
 from app.services import ai_analyst, sahmk_client
 from app.services.asset_ingestion import resolve_ai_key
-from app.services.market_service import _cache, _set_cache, latest_world_news, refresh_world_news, sources_for
+from app.models.market_news import MarketNews
+from app.services.market_service import MAX_AGE_DAYS, _cache, _set_cache, latest_world_news, refresh_world_news, sources_for
+from app.services.news_engine import select_articles
+from app.services.sectors import SECTOR_KEYS, label as sector_label
 from app.services.symbol_lookup import _COMPANIES
 
 UNIVERSE: dict[str, str] = {t: name for t, name, _ in _COMPANIES}
@@ -100,27 +103,66 @@ def _enrich(db: Session, radar: dict, lang: str) -> dict:
     return {**radar, "events": events}
 
 
+RADAR_VERSION = 2  # v2: sectors on every crisis and company
+PER_SECTOR = 4
+MAX_HEADLINES = 45
+
+
+def balanced_headlines(db: Session, prefer: str) -> list[dict]:
+    """The newest headlines plus a few for every sector, so a crisis that only
+    touches one industry (a drug-price law, a mining strike) is not crowded
+    out by the biggest story of the day."""
+    cutoff = datetime.utcnow() - timedelta(days=MAX_AGE_DAYS)
+    rows = db.query(MarketNews).filter(MarketNews.publish_date >= cutoff).order_by(MarketNews.publish_date.desc()).limit(300).all()
+    items = [{"headline": r.headline, "source": r.source, "url": r.url, "publish_date": r.publish_date,
+              "language": r.language, "sectors": r.sectors or []} for r in rows]
+    items = select_articles(items, limit=200)
+    items.sort(key=lambda a: (a.get("language") == prefer, a["publish_date"]), reverse=True)
+    chosen, seen = [], set()
+
+    def take(item):
+        if item["url"] not in seen and len(chosen) < MAX_HEADLINES:
+            seen.add(item["url"])
+            chosen.append(item)
+
+    for item in items[:15]:
+        take(item)
+    for key in SECTOR_KEYS:
+        for item in [i for i in items if key in i["sectors"]][:PER_SECTOR]:
+            take(item)
+    chosen.sort(key=lambda a: a["publish_date"], reverse=True)
+    return chosen
+
+
 def get_radar(db: Session, lang: str, force: bool = False) -> dict:
     lang = "en" if lang == "en" else "ar"
     refresh_world_news(db)
     api_key = resolve_ai_key(db)
     if not api_key:
         return {"available": False, "radar": None, "past_crises": PAST_CRISES}
-    headlines = latest_world_news(db, prefer=lang, limit=25)
+    headlines = balanced_headlines(db, lang) or latest_world_news(db, prefer=lang, limit=25)
     key = f"crisis_radar:{lang}"
     row = _cache(db, key)
     fetched = _cache(db, "world_news_fetched_at")
     stamp = fetched.updated_at.isoformat(timespec="seconds") if fetched else ""
     radar = row.value if row else None
-    if (radar is None or force or radar.get("news_stamp") != stamp) and headlines:
+    stale = radar is None or force or radar.get("news_stamp") != stamp or radar.get("version") != RADAR_VERSION
+    if stale and headlines:
         try:
             radar = ai_analyst.generate_crisis_radar(api_key, lang, headlines, UNIVERSE, PAST_CRISES, model=settings.anthropic_model)
             radar["sources"] = sources_for(headlines)
             radar["news_stamp"] = stamp
+            radar["version"] = RADAR_VERSION
             _set_cache(db, key, radar)
         except ai_analyst.AIError as exc:
             if radar is None:
                 return {"available": True, "radar": None, "error": str(exc), "past_crises": PAST_CRISES}
     if radar is None:
         return {"available": True, "radar": None, "past_crises": PAST_CRISES}
-    return {"available": True, "radar": _enrich(db, radar, lang), "past_crises": PAST_CRISES}
+    enriched = _enrich(db, radar, lang)
+    counts = {k: 0 for k in SECTOR_KEYS}
+    for ev in enriched["events"]:
+        for k in ev.get("sectors", []):
+            counts[k] = counts.get(k, 0) + 1
+    sectors = [{"key": k, "label": sector_label(k, lang), "count": counts[k]} for k in SECTOR_KEYS]
+    return {"available": True, "radar": enriched, "sectors": sectors, "past_crises": PAST_CRISES}

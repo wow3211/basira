@@ -70,7 +70,7 @@ def test_radar_endpoint_with_history(client, monkeypatch):
             return {"items": []}
         assert tool["name"] == "crisis_radar" and "4030.SR | Bahri" in user and "redsea_2023" in user
         return {"events": [{"title": "هجمات البحر الأحمر", "kind": "shipping", "scope": "regional", "summary": "السفن تتجنب البحر الأحمر.",
-                            "sources": ["W1"], "similar_past": "redsea_2023",
+                            "sources": ["W1"], "similar_past": "redsea_2023", "sectors": ["industrials"],
                             "hurt": [{"ticker": "DAL", "why": "وقود الطائرات يرتفع"}],
                             "benefit": [{"ticker": "4030.SR", "why": "الرحلات أطول فأسعار نقل النفط ترتفع"}],
                             "decision_points": [{"text": "تصويت مجلس الشيوخ", "sources": ["W2"]}]}]}
@@ -90,3 +90,38 @@ def test_radar_without_key(client, monkeypatch):
     headers = {"Authorization": f"Bearer {_register_and_login(client, 'c2@example.com')}"}
     body = client.get("/api/market/crises", headers=headers).json()
     assert body["available"] is False and len(body["past_crises"]) == 6
+
+
+def test_clean_radar_sectors():
+    raw = {"events": [{"title": "Oil shock", "kind": "energy", "scope": "global", "summary": "s", "sources": ["W1"],
+                       "sectors": ["energy", "bogus"], "similar_past": "none", "decision_points": [],
+                       "hurt": [{"ticker": "DAL", "why": "fuel", "sector": "industrials"}],
+                       "benefit": [{"ticker": "XOM", "why": "price", "sector": "energy"}, {"ticker": "UAL", "why": "x", "sector": "nope"}]}]}
+    ev = ai_analyst.clean_radar(raw, {"W1"}, {"DAL", "XOM", "UAL"}, set())["events"][0]
+    assert ev["sectors"] == ["energy", "industrials", "macro"]  # company sectors are added; unknown -> macro
+    assert ev["benefit"][1]["sector"] == "macro"
+
+
+def test_balanced_headlines_cover_quiet_sectors(client):
+    from app.models.market_news import MarketNews
+    now = datetime.utcnow()
+    with Session(create_engine("sqlite:///./test_basira.db")) as db:
+        for i in range(40):  # a flood of tech headlines
+            db.add(MarketNews(headline=f"AI chip story number {i} unique words {i * 7}", source="R", url=f"https://t/{i}",
+                              publish_date=now - timedelta(minutes=i), language="en", sectors=["technology"]))
+        db.add(MarketNews(headline="Drug price law passes Senate", source="R", url="https://h/1",
+                          publish_date=now - timedelta(hours=20), language="en", sectors=["healthcare"]))
+        db.commit()
+        picked = crisis_radar.balanced_headlines(db, "en")
+    assert any(p["url"] == "https://h/1" for p in picked) and len(picked) <= crisis_radar.MAX_HEADLINES
+
+
+def test_radar_returns_sector_counts(client, monkeypatch):
+    monkeypatch.setattr(news_feed_client, "fetch_world_news", _world)
+    headers = _admin_with_key(client, monkeypatch, "c3@example.com")
+    monkeypatch.setattr(ai_analyst, "_call_tool", lambda *a, **k: {"items": []} if a[4]["name"] == "tag_sectors" else {"events": [
+        {"title": "T", "kind": "shipping", "scope": "regional", "summary": "s", "sources": ["W1"], "sectors": ["energy"],
+         "similar_past": "none", "decision_points": [], "hurt": [{"ticker": "DAL", "why": "w", "sector": "industrials"}], "benefit": []}]})
+    body = client.get("/api/market/crises?lang=ar", headers=headers).json()
+    counts = {s["key"]: s["count"] for s in body["sectors"]}
+    assert counts["energy"] == 1 and counts["industrials"] == 1 and counts["healthcare"] == 0

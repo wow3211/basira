@@ -75,6 +75,25 @@ export default function Crises() {
 
   const radar = state.body?.radar;
   const sources = radar?.sources || {};
+  const sectorChips = state.body?.sectors || [];
+  const [sector, setSector] = useState(() => {
+    try { return localStorage.getItem("basira_crisis_sector") || "all"; } catch { return "all"; }
+  });
+  function chooseSector(key) {
+    setSector(key);
+    try { localStorage.setItem("basira_crisis_sector", key); } catch { /* ignore */ }
+  }
+  // Only the crises that reach the chosen sector, and in each one the companies of that sector
+  // (all companies if the crisis touches the sector without naming one of its companies).
+  const events = (radar?.events || [])
+    .filter((ev) => sector === "all" || (ev.sectors || []).includes(sector))
+    .map((ev) => {
+      if (sector === "all") return ev;
+      const only = (list) => (list || []).filter((c) => c.sector === sector);
+      const hurt = only(ev.hurt), benefit = only(ev.benefit);
+      return hurt.length || benefit.length ? { ...ev, hurt, benefit } : ev;
+    });
+  const sectorName = sectorChips.find((x) => x.key === sector)?.label;
 
   return (
     <div className="max-w-5xl mx-auto px-6 py-10 space-y-6">
@@ -99,9 +118,24 @@ export default function Crises() {
       )}
       {state.error && !state.loading && <p className="text-sm text-red-300">{state.error}</p>}
       {!state.loading && state.body?.available === false && <p className="text-sm text-basira-cream-dim">{t("crNoAi")}</p>}
+      {!state.loading && radar && sectorChips.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("crFilter")}>
+          {[{ key: "all", label: t("crAll"), count: radar.events.length }, ...sectorChips].map((x) => (
+            <button key={x.key} role="tab" aria-selected={sector === x.key} onClick={() => chooseSector(x.key)}
+              className={`px-3 py-1.5 rounded-full text-sm font-bold border ${sector === x.key
+                ? "bg-basira-gold text-basira-ink border-basira-gold"
+                : x.count ? "border-basira-cream/20 hover:bg-basira-cream/10" : "border-basira-cream/10 text-basira-cream-dim/70 hover:bg-basira-cream/5"}`}>
+              {x.label} <span className="tabular-nums text-xs opacity-80">{x.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {!state.loading && radar && radar.events.length === 0 && <p className="text-sm text-basira-cream-dim">{t("crNone")}</p>}
+      {!state.loading && radar && radar.events.length > 0 && events.length === 0 && (
+        <p className="rounded-2xl basira-glass p-5 text-sm text-basira-cream-dim">{t("crSectorEmpty", { sector: sectorName || "" })}</p>
+      )}
 
-      {!state.loading && radar?.events.map((ev, i) => (
+      {!state.loading && events.map((ev, i) => (
         <article key={i} className="rounded-[24px] basira-glass shadow-basira p-6 sm:p-7 space-y-5">
           <header className="space-y-2">
             <div className="flex flex-wrap gap-2 text-[11px] font-bold">

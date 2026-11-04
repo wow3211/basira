@@ -62,18 +62,51 @@ def test_compute_combined_and_ratios():
     assert orcl["core"] is False and round(orcl["capex_to_revenue"], 1) == 105.6
 
 
-def test_quarter_waits_until_all_core_companies_reported():
+def test_company_that_has_not_filed_is_shown_outside_the_total():
     series = _series()
-    series["META"]["ocf"].pop("2026Q3")  # Meta has not filed yet
-    series["META"]["ocf"]["2024Q3"] = {"val": 1e9, "end": "2024-09-30"}
-    for t in ("AMZN", "MSFT", "GOOGL", "META"):
-        for k in ("revenue", "ocf", "capex"):
-            series[t][k].setdefault("2024Q3", {"val": 1e9, "end": "2024-09-30"})
-    assert sector_study.compute("ai_giants", series)["quarter"] == "2025Q3"
+    for k in ("revenue", "ocf", "capex"):
+        series["META"][k]["2025Q2"] = {"val": 30e9, "end": "2025-06-30"}
+        series["META"][k]["2024Q2"] = {"val": 25e9, "end": "2024-06-30"}
+        series["META"][k].pop("2026Q3")  # Meta has not filed the new quarter yet
+    series["META"]["ocf"]["2025Q3"] = series["META"]["ocf"].get("2025Q3")
+    data = sector_study.compute("ai_giants", series)
+    assert data["quarter"] == "2026Q3"  # 3 of the 4 core companies are enough
+    assert data["combined"]["members"] == ["AMZN", "MSFT", "GOOGL"]
+    meta = next(r for r in data["companies"] if r["ticker"] == "META")
+    assert meta["in_total"] is False and meta["quarter"] == "2025Q2"
+
+
+def test_profit_focus_and_missing_company():
+    B = 1e9
+    mk = lambda now, before: {"2026Q3": {"val": now * B, "end": "2026-09-30"}, "2025Q3": {"val": before * B, "end": "2025-09-30"}}
+    series = {t: {"revenue": mk(40, 36), "net_income": mk(10, 8), "ocf": {}, "capex": {}} for t in ("JPM", "BAC", "WFC", "C", "GS")}
+    data = sector_study.compute("banks", series)  # MS has no data
+    assert data["focus"] == "profit" and data["missing"] == ["MS"]
+    assert data["combined"]["net_income"] == 50 * B and round(data["combined"]["net_margin"]) == 25
+    assert data["combined"]["capex"] is None and data["companies"][0]["fcf"] is None
+    ctx, ids = ai_analyst.study_context(data)
+    assert "net margin 25.0%" in ctx and "No quarterly SEC data for: MS" in ctx and "capex" not in ctx.split("[TOTAL]")[1]
+
+
+def test_custom_pick_validation_and_lookup(client, monkeypatch):
+    assert sector_study.custom_key(["aapl", " nvda", "AAPL"]) == "custom:AAPL,NVDA"
+    for bad in (["AAPL"], ["AAPL", "drop table"], [f"T{i}" for i in range(7)]):
+        try:
+            sector_study.custom_key(bad)
+            assert False, bad
+        except ValueError:
+            pass
+    monkeypatch.setattr(sector_study, "fetch_series", lambda g, group=None: {k: v for k, v in _series().items() if k in ("AAPL", "ORCL")})
+    headers = {"Authorization": f"Bearer {_register_and_login(client, 's9@example.com')}"}
+    body = client.get("/api/market/study?tickers=AAPL,ORCL,TSM", headers=headers).json()
+    assert body["data"]["group"] == "custom:AAPL,ORCL,TSM" and body["data"]["missing"] == ["TSM"]
+    assert client.get("/api/market/study?tickers=AAPL", headers=headers).status_code == 400
+    groups = client.get("/api/market/study/groups?lang=ar", headers=headers).json()
+    assert {g["sector"] for g in groups} >= {"energy", "technology", "financials", "healthcare", "utilities", "real_estate"}
 
 
 def test_endpoint_numbers_without_ai_key(client, monkeypatch):
-    monkeypatch.setattr(sector_study, "fetch_series", lambda g: _series())
+    monkeypatch.setattr(sector_study, "fetch_series", lambda g, group=None: _series())
     headers = {"Authorization": f"Bearer {_register_and_login(client, 's1@example.com')}"}
     body = client.get("/api/market/study", headers=headers).json()
     assert body["available"] is False and body["brief"] is None
@@ -92,7 +125,7 @@ def test_endpoint_reports_sec_failure(client, monkeypatch):
 
 
 def test_ai_thread_keeps_only_cited_points_and_is_cached(client, monkeypatch):
-    monkeypatch.setattr(sector_study, "fetch_series", lambda g: _series())
+    monkeypatch.setattr(sector_study, "fetch_series", lambda g, group=None: _series())
     headers = _admin_with_key(client, monkeypatch, "s3@example.com")
     calls = []
 

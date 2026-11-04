@@ -5,7 +5,7 @@ from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.services.market_service import get_market_brief, news_by_sector, watchlist_sector_news
-from app.services.sector_study import GROUPS, get_study
+from app.services.sector_study import GROUPS, custom_key, get_study, list_groups
 from app.services.crisis_radar import get_radar
 
 router = APIRouter(prefix="/api/market", tags=["market"])
@@ -54,21 +54,34 @@ def my_watchlist_news(
     return watchlist_sector_news(db, user, lang)
 
 
+@router.get("/study/groups")
+def sector_study_groups(lang: str = "ar", _user: User = Depends(get_current_user)):
+    """The sectors / company groups that can be studied (plus a custom pick of 2-6 US tickers)."""
+    return list_groups("en" if lang == "en" else "ar")
+
+
 @router.get("/study")
 def sector_study(
     response: Response,
     group: str = "ai_giants",
+    tickers: str | None = None,
     lang: str = "ar",
     force: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """A group of companies compared on official quarterly figures from SEC
-    filings (revenue, operating cash flow, capex, free cash flow), explained
-    by the AI as a short thread. `force` rewrites the thread; for admins it
-    also re-reads the SEC figures right away (they are cached for 12 hours)."""
+    filings (revenue, net income, operating cash flow, capex, free cash flow),
+    explained by the AI as a short thread. `tickers=AAPL,NVDA` compares your
+    own pick of 2-6 US stocks instead of a ready group. `force` rewrites the
+    thread; for admins it also re-reads the SEC figures (cached 12 hours)."""
     response.headers["Cache-Control"] = "no-store"
-    if group not in GROUPS:
+    if tickers:
+        try:
+            group = custom_key(tickers.split(","))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    elif group not in GROUPS:
         raise HTTPException(status_code=404, detail="Unknown group")
     return get_study(db, group, lang, force, refresh_data=force and user.is_admin)
 

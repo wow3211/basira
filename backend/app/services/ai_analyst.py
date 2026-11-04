@@ -366,7 +366,7 @@ STUDY_TOOL = {
             "hook": {"type": "string", "description": "One punchy opening question about what the numbers show, max 14 words."},
             "what_happening": {"type": "string", "description": "2-3 short sentences: what happened this quarter for this group."},
             "numbers": _points("The key figures, each company or the total with a clear year-over-year comparison. Every number must appear in the data.", 6),
-            "reveal": _points("What the numbers reveal when put together, e.g. spending growing much faster than the cash the business produces, and why it matters for a beginner.", 3),
+            "reveal": _points("What the numbers reveal when put together, e.g. spending growing much faster than the cash the business produces, profits growing faster than sales, or margins under pressure, and why it matters for a beginner.", 3),
             "standouts": _points("Companies that stand out from the group (strongest, most exposed, least exposed) and why, with numbers.", 3),
             "takeaway": {"type": "string", "description": "The bottom line in 1-2 neutral sentences, no advice."},
         },
@@ -380,7 +380,8 @@ Rules:
 - Use ONLY the numbers given. Never add outside facts, numbers, reasons, names or market reactions.
 - Every point cites the IDs it is based on: a ticker (e.g. AMZN) or TOTAL for the combined figures.
 - Explain each term simply the first time: operating cash flow = cash the business brings in from its operations;
-  capital expenditure (capex) = money spent on data centers, servers and other long-term assets;
+  capital expenditure (capex) = money spent on long-term assets such as factories, data centers or networks;
+  net margin = how much of every 100 of sales is left as profit;
   free cash flow = what is left after capex.
 - Round to one decimal, write amounts as billions of dollars, and always compare with the same quarter last year.
 - Educational only: no buy/sell advice, no price targets, no personal opinions, no predictions.
@@ -396,26 +397,39 @@ def _pct(v) -> str:
 
 
 def study_context(data: dict) -> tuple[str, set[str]]:
-    lines = [f"Group: {data['title']['en']}. Quarter: {data['quarter']} compared with {data['prev_quarter']}. Amounts in USD."]
+    focus = data.get("focus", "cash")
+    lines = [f"Group: {data['title']['en']}. Quarter: {data['quarter']} compared with {data['prev_quarter']}. Amounts in USD. "
+             f"Focus: {'profit (net income and margin; capex and operating cash flow matter less here)' if focus == 'profit' else 'cash flow and capital spending'}."]
     ids = {"TOTAL"}
+
+    def part(label, r, key, prev=True):
+        if r.get(key) is None:
+            return None
+        txt = f"{label} {_b(r[key])}"
+        if prev and r.get(key + "_prev") is not None:
+            txt += f" (year ago {_b(r[key + '_prev'])}, {_pct(r.get(key + '_growth'))})"
+        return txt
+
+    def pct(label, v):
+        return None if v is None else f"{label} {v:.1f}%"
+
     for r in data["companies"]:
         ids.add(r["ticker"])
-        lines.append(
-            f"[{r['ticker']}] {r['name']} (calendar quarter {r['quarter']}, fiscal quarter ending {r['period_end']}"
-            f"{'' if r['core'] else ', not in the total'}): "
-            f"revenue {_b(r['revenue'])} (year ago {_b(r['revenue_prev'])}, {_pct(r['revenue_growth'])}); "
-            f"operating cash flow {_b(r['ocf'])} (year ago {_b(r['ocf_prev'])}, {_pct(r['ocf_growth'])}); "
-            f"capex {_b(r['capex'])} (year ago {_b(r['capex_prev'])}, {_pct(r['capex_growth'])}); "
-            f"free cash flow {_b(r['fcf'])} (year ago {_b(r['fcf_prev'])}); "
-            f"capex = {r['capex_to_revenue']:.1f}% of revenue and {r['capex_to_ocf']:.1f}% of operating cash flow."
-        )
+        bits = [part("revenue", r, "revenue"), part("net income", r, "net_income"), pct("net margin", r.get("net_margin")),
+                part("operating cash flow", r, "ocf"), part("capex", r, "capex"),
+                None if r.get("fcf") is None else f"free cash flow {_b(r['fcf'])} (year ago {_b(r.get('fcf_prev'))})",
+                pct("capex/revenue", r.get("capex_to_revenue")), pct("capex/operating cash flow", r.get("capex_to_ocf"))]
+        note = "" if r.get("in_total", r.get("core")) else ", not in the total"
+        lines.append(f"[{r['ticker']}] {r['name']} (calendar quarter {r['quarter']}, fiscal quarter ending {r['period_end']}{note}): "
+                     + "; ".join(x for x in bits if x) + ".")
     c = data["combined"]
-    lines.append(
-        f"[TOTAL] Combined {', '.join(c['members'])}: revenue {_b(c['revenue'])} ({_pct(c['revenue_growth'])}); "
-        f"operating cash flow {_b(c['ocf'])} (year ago {_b(c['ocf_prev'])}, {_pct(c['ocf_growth'])}); "
-        f"capex {_b(c['capex'])} (year ago {_b(c['capex_prev'])}, {_pct(c['capex_growth'])}); "
-        f"free cash flow {_b(c['fcf'])} (year ago {_b(c['fcf_prev'])}); capex = {c['capex_to_revenue']:.1f}% of revenue."
-    )
+    bits = [part("revenue", c, "revenue"), part("net income", c, "net_income"), pct("net margin", c.get("net_margin")),
+            part("operating cash flow", c, "ocf"), part("capex", c, "capex"),
+            None if c.get("fcf") is None else f"free cash flow {_b(c['fcf'])} (year ago {_b(c.get('fcf_prev'))})",
+            pct("capex/revenue", c.get("capex_to_revenue"))]
+    lines.append(f"[TOTAL] Combined {', '.join(c['members'])}: " + "; ".join(x for x in bits if x) + ".")
+    if data.get("missing"):
+        lines.append("No quarterly SEC data for: " + ", ".join(data["missing"]) + " (do not mention numbers for them).")
     return "\n".join(lines), ids
 
 
@@ -445,6 +459,8 @@ def generate_sector_study(api_key: str, lang: str, data: dict, model: str = DEFA
 # 2c. Crisis radar - who a current crisis can hurt or help
 # ---------------------------------------------------------------------------
 
+from app.services.sectors import SECTOR_KEYS  # noqa: E402
+
 CRISIS_KINDS = ["geopolitical", "energy", "shipping", "policy", "rates", "banking", "health", "trade", "disaster", "other"]
 
 _EXPOSURE = {
@@ -452,8 +468,9 @@ _EXPOSURE = {
     "properties": {
         "ticker": {"type": "string", "description": "A ticker from the KNOWN STOCKS list, exactly as written there."},
         "why": {"type": "string", "description": "The chain of effect in one short sentence, e.g. 'tanker rates rise when ships avoid the Red Sea, and Bahri owns crude tankers'."},
+        "sector": {"type": "string", "enum": SECTOR_KEYS, "description": "The company's sector."},
     },
-    "required": ["ticker", "why"],
+    "required": ["ticker", "why", "sector"],
 }
 
 
@@ -466,7 +483,7 @@ def _crisis_tool(past_ids: list[str]) -> dict:
             "properties": {
                 "events": {
                     "type": "array",
-                    "description": "The current crises or market-moving shocks (wars, attacks on shipping, oil or energy shocks, sanctions, tariffs, new laws or votes, bank stress, epidemics, disasters, local Saudi events). At most 4. Empty if there is none.",
+                    "description": "The current crises or market-moving shocks (wars, attacks on shipping, oil or energy shocks, sanctions, tariffs, new laws or votes, bank stress, epidemics, disasters, local Saudi events). At most 6. Empty if there is none.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -475,8 +492,10 @@ def _crisis_tool(past_ids: list[str]) -> dict:
                             "scope": {"type": "string", "enum": ["global", "regional", "saudi", "us"]},
                             "summary": {"type": "string", "description": "What is happening, 1-2 short sentences, only from the headlines."},
                             "sources": {"type": "array", "items": {"type": "string"}, "description": "W ids of the headlines about this crisis."},
-                            "hurt": {"type": "array", "items": _EXPOSURE, "description": "Known stocks that can be pressured, at most 5."},
-                            "benefit": {"type": "array", "items": _EXPOSURE, "description": "Known stocks that can benefit, at most 5."},
+                            "sectors": {"type": "array", "items": {"type": "string", "enum": SECTOR_KEYS},
+                                        "description": "EVERY sector this crisis can reach, directly or through costs, demand, rates or supply chains."},
+                            "hurt": {"type": "array", "items": _EXPOSURE, "description": "Known stocks that can be pressured, at most 8, spread across the affected sectors."},
+                            "benefit": {"type": "array", "items": _EXPOSURE, "description": "Known stocks that can benefit, at most 8, spread across the affected sectors."},
                             "decision_points": {
                                 "type": "array",
                                 "description": "What will decide how this develops (a vote, a court ruling, a central-bank meeting, a ceasefire, an earnings report), only if a headline mentions it. At most 3.",
@@ -488,7 +507,7 @@ def _crisis_tool(past_ids: list[str]) -> dict:
                             },
                             "similar_past": {"type": "string", "enum": past_ids + ["none"], "description": "The most similar past crisis from the list, or none."},
                         },
-                        "required": ["title", "kind", "scope", "summary", "sources", "hurt", "benefit", "decision_points", "similar_past"],
+                        "required": ["title", "kind", "scope", "summary", "sources", "sectors", "hurt", "benefit", "decision_points", "similar_past"],
                     },
                 },
             },
@@ -502,6 +521,9 @@ Rules:
 - The crises and every fact about them come ONLY from the headlines (W1..Wn). Never add events, numbers, dates or names that are not in them.
 - You may use general knowledge of what a listed company does and how sectors are linked (e.g. airlines burn jet fuel, tanker owners earn more when routes get longer, health insurers depend on government programs) to explain the chain of effect.
 - Pick companies ONLY from the KNOWN STOCKS list. Prefer clear, direct links over vague ones; include Saudi stocks when the link is real.
+- Think across ALL sectors (energy, technology, banks, healthcare, consumer, industrials and transport, materials, real estate,
+  telecom and media, utilities, economy and rates): for each crisis, name every sector it can reach and give companies from
+  each of them, so a reader filtering by one sector still finds the relevant names.
 - Describe exposure, not certainty: say "can be pressured" or "can benefit". No predictions of prices, no buy/sell words, no targets, no personal opinions.
 - {style}"""
 
@@ -532,7 +554,7 @@ def clean_radar(raw: dict, valid_ids: set[str], tickers: set[str], past_ids: set
     """Drops crises without a headline, unknown tickers, empty reasons and
     uncited decision points."""
     events = []
-    for ev in (raw.get("events") or [])[:4]:
+    for ev in (raw.get("events") or [])[:6]:
         if not isinstance(ev, dict):
             continue
         sources = [s for s in dict.fromkeys(str(x).strip().upper() for x in ev.get("sources") or []) if s in valid_ids]
@@ -545,8 +567,9 @@ def clean_radar(raw: dict, valid_ids: set[str], tickers: set[str], past_ids: set
                 t = str((c or {}).get("ticker", "")).strip().upper()
                 if t in tickers and t not in seen and str(c.get("why", "")).strip():
                     seen.add(t)
-                    out.append({"ticker": t, "why": c["why"].strip()})
-            return out[:5]
+                    sec = c.get("sector") if c.get("sector") in SECTOR_KEYS else "macro"
+                    out.append({"ticker": t, "why": c["why"].strip(), "sector": sec})
+            return out[:8]
 
         points = []
         for dp in (ev.get("decision_points") or [])[:3]:
@@ -555,7 +578,12 @@ def clean_radar(raw: dict, valid_ids: set[str], tickers: set[str], past_ids: set
                 points.append({"text": dp["text"].strip(), "sources": src})
         hurt, benefit = side(ev.get("hurt")), side(ev.get("benefit"))
         benefit = [c for c in benefit if c["ticker"] not in {h["ticker"] for h in hurt}]
+        sector_list = [x for x in dict.fromkeys(ev.get("sectors") or []) if x in SECTOR_KEYS]
+        for c in hurt + benefit:  # a company's sector is always one of the event's sectors
+            if c["sector"] not in sector_list:
+                sector_list.append(c["sector"])
         events.append({
+            "sectors": sector_list,
             "title": ev["title"].strip(),
             "kind": ev.get("kind") if ev.get("kind") in CRISIS_KINDS else "other",
             "scope": ev.get("scope") if ev.get("scope") in ("global", "regional", "saudi", "us") else "global",

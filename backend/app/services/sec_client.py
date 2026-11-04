@@ -39,6 +39,11 @@ CONCEPTS: dict[str, list[str]] = {
         "NetCashProvidedByUsedInOperatingActivities",
         "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
     ],
+    "net_income": [
+        "NetIncomeLoss",
+        "ProfitLoss",
+        "NetIncomeLossAvailableToCommonStockholdersBasic",
+    ],
     "capex": [
         "PaymentsToAcquirePropertyPlantAndEquipment",
         "PaymentsToAcquireProductiveAssets",
@@ -146,3 +151,26 @@ def metric_series(cik: int, metric: str) -> tuple[str | None, dict[str, dict]]:
         if chosen and (date.today() - _d(chosen[max(chosen)]["end"])).days < 150:
             break  # recent enough, no need to try other tags
     return chosen_tag, chosen
+
+
+TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
+_ticker_map: dict[str, tuple[int, str]] = {}
+_ticker_map_at = 0.0
+
+
+def ticker_cik(ticker: str) -> tuple[int, str] | None:
+    """(CIK, company name) for a US-listed ticker, from the SEC's official
+    ticker list (cached for a day). Foreign companies that file 20-F reports
+    (e.g. TSMC, Novo Nordisk) have no quarterly 10-Q data here."""
+    global _ticker_map_at
+    if not _ticker_map or time.monotonic() - _ticker_map_at > 86400:
+        try:
+            response = httpx.get(TICKERS_URL, headers={"User-Agent": settings.sec_user_agent}, timeout=30.0)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise SecError(f"Couldn't load the SEC ticker list: {exc}") from exc
+        _ticker_map.clear()
+        for row in response.json().values():
+            _ticker_map[str(row["ticker"]).upper()] = (int(row["cik_str"]), str(row["title"]))
+        _ticker_map_at = time.monotonic()
+    return _ticker_map.get(ticker.upper().replace(".", "-"))
