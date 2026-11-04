@@ -1,11 +1,12 @@
 import { useLang } from "../i18n/LanguageContext";
+import { INVESTORS } from "../data/investorStyles";
 
 // Building blocks for "thread"-style reports (short punchy lines, a bold
 // label per point, numbered source chips) - shared by the stock report and
 // the world-news brief.
 
 export function Sources({ ids, sources }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   if (!ids?.length) return null;
   return (
     <span className="inline-flex flex-wrap gap-1 ms-1 align-middle">
@@ -18,6 +19,18 @@ export function Sources({ ids, sources }) {
               className={`text-[10px] leading-4 px-1.5 rounded font-bold ${world ? "bg-sky-400/15 text-sky-300 hover:bg-sky-400/30" : "bg-basira-gold/15 text-basira-gold hover:bg-basira-gold/30"}`}>
               {world ? "🌐" : ""}{id.slice(1)}
             </a>
+          );
+        }
+        if (src?.type === "lens") {  // an investor-method lens in the experimental advisor
+          const inv = INVESTORS.find((x) => x.key === src.lens);
+          return <span key={id} className="text-[10px] leading-4 px-1.5 rounded font-bold bg-violet-400/15 text-violet-300">{inv ? inv.name[lang] : id}</span>;
+        }
+        if (src?.type === "sec") {  // a company or the group total in a sector study
+          const cls = "text-[10px] leading-4 px-1.5 rounded font-bold bg-emerald-400/15 text-emerald-300";
+          return src.url ? (
+            <a key={id} href={src.url} target="_blank" rel="noopener noreferrer" title={src.title} className={`${cls} hover:bg-emerald-400/30`} dir="ltr">{src.label}</a>
+          ) : (
+            <span key={id} title={src.title} className={cls} dir="ltr">{src.label}</span>
           );
         }
         const label = { F: t("aiSrcF"), V: t("aiSrcV"), P: t("aiSrcP"), H: t("aiSrcH") }[id];

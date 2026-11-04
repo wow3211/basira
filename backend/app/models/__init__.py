@@ -12,3 +12,5 @@ from app.models.evidence import Evidence  # noqa: F401
 from app.models.watchlist import Watchlist, WatchlistItem  # noqa: F401
 from app.models.company_insight import CompanyInsight  # noqa: F401
 from app.models.market_news import MarketNews, AppCache  # noqa: F401
+from app.models.advisor_call import AdvisorCall  # noqa: F401
+from app.models.search_event import SearchEvent  # noqa: F401

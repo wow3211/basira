@@ -14,6 +14,7 @@ from app.models.news_article import NewsArticle
 from app.models.price_record import PriceRecord
 from app.models.user import User
 from app.schemas.asset import AssetDetailOut, AssetSummaryOut, InvestmentThesisOut
+from app.services import search_log
 from app.services import alpha_vantage_client as av
 from app.services import ai_analyst, symbol_lookup, valuation_engine, xai_engine
 from app.services.news_engine import dedupe_rows
@@ -136,7 +137,7 @@ def resolve_symbol(
     response: Response,
     remote: bool = False,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """Turns a typed name ("apple", "ابل", "s&p 500") into ticker candidates.
     Our curated list answers first and costs nothing; only when it has no
@@ -149,12 +150,16 @@ def resolve_symbol(
         return []
     matches = symbol_lookup.lookup(q)
     if matches or not remote:
+        if remote:  # an explicit search (not typing-as-you-go): record it for the admin report
+            search_log.log_query(db, user, q, True, matches[0]["ticker"])
         return matches
     try:
         key = _resolve_api_key(db, settings.alpha_vantage_api_key)
-        return av.search_symbols(q, key)
+        found = av.search_symbols(q, key)
     except Exception:  # noqa: BLE001 - suggestions are best-effort; caller falls back to the raw text
-        return []
+        found = []
+    search_log.log_query(db, user, q, bool(found), found[0]["ticker"] if found else None)
+    return found
 
 
 @router.get("/search", response_model=list[AssetSummaryOut])
@@ -189,7 +194,7 @@ def get_asset(
     response: Response,
     lang: str = "ar",
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """UC02 - View Asset Dashboard. Reads only from our database - use the
     /refresh endpoint first for a ticker that isn't there yet."""
@@ -204,12 +209,13 @@ def get_asset(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"'{ticker}' isn't in our database yet - try refreshing it first.",
         )
+    search_log.log_lookup(db, user, asset.ticker, "view")
     return _asset_detail(db, asset, lang)
 
 
 @router.post("/{ticker}/refresh", response_model=AssetDetailOut)
 def refresh_asset(
-    ticker: str, lang: str = "ar", db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+    ticker: str, lang: str = "ar", db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
     """UC04 - Retrieve External Data, triggered on demand: fetches `ticker`
     from Alpha Vantage right now and upserts it, so a stock nobody has
@@ -220,7 +226,9 @@ def refresh_asset(
         else:
             asset = ingest_asset(db, ticker, settings.alpha_vantage_api_key)
     except IngestionError as exc:
+        search_log.log_query(db, user, ticker, False)  # a ticker the providers don't know
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    search_log.log_lookup(db, user, asset.ticker, "fetch")
     return _asset_detail(db, asset, lang)
 
 

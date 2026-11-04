@@ -34,3 +34,9 @@ export async function configureDataSource({ providerName, apiKey, endpointUrl })
   });
   return data;
 }
+
+// Admin search report: most looked-up stocks, daily activity, US vs Saudi, misses.
+export async function getSearchReport(days = 30) {
+  const { data } = await apiClient.get("/api/admin/insights/searches", { params: { days } });
+  return data;
+}

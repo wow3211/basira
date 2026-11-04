@@ -52,3 +52,7 @@ html[data-theme="light"] .text-green-300{color:#15803d}
 html[data-theme="light"] .text-red-300{color:#b91c1c}
 html[data-theme="light"] .text-yellow-300{color:#a16207}
 html[data-theme="light"] .text-red-200{color:#991b1b}
+
+/* Admin search report: US vs Saudi split (validated for CVD and contrast in each theme). */
+:root, html[data-theme="dark"] { --chart-us: #3A8CC0; --chart-saudi: #B88A2E; --chart-line: #D4AF63; }
+html[data-theme="light"] { --chart-us: #2C7FA8; --chart-saudi: #A9822F; --chart-line: #92702A; }

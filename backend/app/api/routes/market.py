@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.services.market_service import get_market_brief, news_by_sector, watchlist_sector_news
+from app.services.sector_study import GROUPS, get_study
+from app.services.crisis_radar import get_radar
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 
@@ -50,3 +52,38 @@ def my_watchlist_news(
     and the latest world headlines for that industry."""
     response.headers["Cache-Control"] = "no-store"
     return watchlist_sector_news(db, user, lang)
+
+
+@router.get("/study")
+def sector_study(
+    response: Response,
+    group: str = "ai_giants",
+    lang: str = "ar",
+    force: bool = False,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """A group of companies compared on official quarterly figures from SEC
+    filings (revenue, operating cash flow, capex, free cash flow), explained
+    by the AI as a short thread. `force` rewrites the thread; for admins it
+    also re-reads the SEC figures right away (they are cached for 12 hours)."""
+    response.headers["Cache-Control"] = "no-store"
+    if group not in GROUPS:
+        raise HTTPException(status_code=404, detail="Unknown group")
+    return get_study(db, group, lang, force, refresh_data=force and user.is_admin)
+
+
+@router.get("/crises")
+def crisis_radar(
+    response: Response,
+    lang: str = "ar",
+    force: bool = False,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Current crises found in the world headlines, the known stocks each
+    one can hurt or help (with the reason), what will decide it, and how
+    those stocks behaved in the most similar past crisis (calculated from
+    their stored price history). Educational; no recommendations."""
+    response.headers["Cache-Control"] = "no-store"
+    return get_radar(db, lang, force)

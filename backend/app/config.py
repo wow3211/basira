@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Claude (Anthropic) - powers the AI company brief and Arabic news scoring.
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
+    # SEC EDGAR asks every client to identify itself with a contact email.
+    sec_user_agent: str = "Basira graduation project basira.contact@example.com"
 
     # Comma-separated list in .env, e.g. FRONTEND_ORIGINS=http://localhost:5173,https://basira.example.com
     frontend_origins_raw: str = Field(default="http://localhost:5173", alias="FRONTEND_ORIGINS")

@@ -15,6 +15,8 @@ const ICONS = {
   analysis: icon(<><path d="M4 19V9m5 10V5m5 14v-7m5 7V3" /></>),
   watchlist: icon(<path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9 6.7 19.6l1-5.8-4.2-4.1 5.9-.9L12 3.5Z" />),
   admin: icon(<><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z" /><path d="m9.5 12 1.8 1.8 3.4-3.6" /></>),
+  radar: icon(<><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><path d="M12 12l5-5" /><circle cx="12" cy="12" r="0.8" fill="currentColor" /></>),
+  advisor: icon(<><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3" /><path d="M7.5 15h9" /></>),
   logout: icon(<><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 8l-4 4 4 4M6 12h10" /></>),
   sun: icon(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>),
   moon: icon(<path d="M20.5 14.7A8.5 8.5 0 0 1 9.3 3.5 8.6 8.6 0 1 0 20.5 14.7Z" />),
@@ -31,7 +33,8 @@ function SidebarBody({ onNavigate }) {
     { to: "/home", label: t("navHome"), icon: ICONS.home },
     { to: "/dashboard", label: t("navDashboard"), icon: ICONS.analysis },
     { to: "/watchlist", label: t("navWatchlist"), icon: ICONS.watchlist },
-    ...(isAdmin ? [{ to: "/admin", label: t("navAdmin"), icon: ICONS.admin }] : []),
+    { to: "/crises", label: t("navCrises"), icon: ICONS.radar },
+    ...(isAdmin ? [{ to: "/advisor", label: t("navAdvisor"), icon: ICONS.advisor }, { to: "/admin", label: t("navAdmin"), icon: ICONS.admin }] : []),
   ];
 
   return (

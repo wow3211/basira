@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useLang } from "../i18n/LanguageContext";
 import { addUser, configureDataSource, deleteUser, listDataSources, listUsers } from "../api/admin";
+import SearchInsights from "../components/SearchInsights";
 
 const TABS = [
   { key: "users", labelKey: "tabUsers" },
   { key: "keys", labelKey: "tabKeys" },
+  { key: "insights", labelKey: "tabInsights" },
 ];
 
 export default function Admin() {
@@ -33,7 +35,9 @@ export default function Admin() {
         ))}
       </div>
 
-      {tab === "users" ? <UsersPanel /> : <DataSourcesPanel />}
+      {tab === "users" && <UsersPanel />}
+      {tab === "keys" && <DataSourcesPanel />}
+      {tab === "insights" && <SearchInsights />}
     </div>
   );
 }

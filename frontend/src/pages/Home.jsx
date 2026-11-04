@@ -7,6 +7,7 @@ import { formatMoney } from "../utils/money";
 import WorldBriefCard from "../components/WorldBriefCard";
 import SectorNewsCard from "../components/SectorNewsCard";
 import WatchlistSectorNews from "../components/WatchlistSectorNews";
+import SectorStudyCard from "../components/SectorStudyCard";
 
 const fadeUp = { hidden: { opacity: 0, y: 22 }, show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } } };
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.1, delayChildren: 0.15 } } };
@@ -122,6 +123,11 @@ export default function Home() {
         </motion.div>
         <WatchlistSectorNews compact />
         </div>
+      </section>
+
+      {/* A sector told through official quarterly numbers (SEC filings), explained by the AI. */}
+      <section className="relative max-w-5xl mx-auto px-6 pb-16">
+        <SectorStudyCard group="ai_giants" />
       </section>
 
       <p className="relative text-center text-xs text-basira-cream-dim/70 pb-10 px-6">{t("homeDisclaimer")}</p>

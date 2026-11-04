@@ -11,6 +11,8 @@ import Home from "./pages/Home";
 import Dashboard from "./pages/Dashboard";
 import Admin from "./pages/Admin";
 import Watchlist from "./pages/Watchlist";
+import Crises from "./pages/Crises";
+import Advisor from "./pages/Advisor";
 
 export default function App() {
   const { user } = useAuth();
@@ -25,6 +27,8 @@ export default function App() {
       <Route path="/register" element={user ? <Navigate to="/home" replace /> : <Register />} />
       <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
       <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+      <Route path="/advisor" element={<ProtectedRoute adminOnly><Advisor /></ProtectedRoute>} />
+      <Route path="/crises" element={<ProtectedRoute><Crises /></ProtectedRoute>} />
       <Route path="/watchlist" element={<ProtectedRoute><Watchlist /></ProtectedRoute>} />
       <Route path="/admin" element={<ProtectedRoute adminOnly><Admin /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to={user ? "/home" : "/"} replace />} />

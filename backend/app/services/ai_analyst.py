@@ -354,6 +354,302 @@ def generate_market_brief(api_key: str, lang: str, headlines: list[dict], model:
 
 
 # ---------------------------------------------------------------------------
+# 2b. Sector study - several companies compared on official quarterly numbers
+# ---------------------------------------------------------------------------
+
+STUDY_TOOL = {
+    "name": "sector_study",
+    "description": "Explain a comparison of several companies' quarterly numbers as a short analysis thread.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "hook": {"type": "string", "description": "One punchy opening question about what the numbers show, max 14 words."},
+            "what_happening": {"type": "string", "description": "2-3 short sentences: what happened this quarter for this group."},
+            "numbers": _points("The key figures, each company or the total with a clear year-over-year comparison. Every number must appear in the data.", 6),
+            "reveal": _points("What the numbers reveal when put together, e.g. spending growing much faster than the cash the business produces, and why it matters for a beginner.", 3),
+            "standouts": _points("Companies that stand out from the group (strongest, most exposed, least exposed) and why, with numbers.", 3),
+            "takeaway": {"type": "string", "description": "The bottom line in 1-2 neutral sentences, no advice."},
+        },
+        "required": ["hook", "what_happening", "numbers", "reveal", "standouts", "takeaway"],
+    },
+}
+
+_STUDY_SYSTEM = """You are Basira's market explainer for beginner investors.
+You receive official quarterly figures (from SEC filings) for a group of companies, already calculated.
+Rules:
+- Use ONLY the numbers given. Never add outside facts, numbers, reasons, names or market reactions.
+- Every point cites the IDs it is based on: a ticker (e.g. AMZN) or TOTAL for the combined figures.
+- Explain each term simply the first time: operating cash flow = cash the business brings in from its operations;
+  capital expenditure (capex) = money spent on data centers, servers and other long-term assets;
+  free cash flow = what is left after capex.
+- Round to one decimal, write amounts as billions of dollars, and always compare with the same quarter last year.
+- Educational only: no buy/sell advice, no price targets, no personal opinions, no predictions.
+- {style}"""
+
+
+def _b(v) -> str:
+    return "n/a" if v is None else f"{v / 1e9:,.1f}B"
+
+
+def _pct(v) -> str:
+    return "n/a" if v is None else f"{v:+.1f}%"
+
+
+def study_context(data: dict) -> tuple[str, set[str]]:
+    lines = [f"Group: {data['title']['en']}. Quarter: {data['quarter']} compared with {data['prev_quarter']}. Amounts in USD."]
+    ids = {"TOTAL"}
+    for r in data["companies"]:
+        ids.add(r["ticker"])
+        lines.append(
+            f"[{r['ticker']}] {r['name']} (calendar quarter {r['quarter']}, fiscal quarter ending {r['period_end']}"
+            f"{'' if r['core'] else ', not in the total'}): "
+            f"revenue {_b(r['revenue'])} (year ago {_b(r['revenue_prev'])}, {_pct(r['revenue_growth'])}); "
+            f"operating cash flow {_b(r['ocf'])} (year ago {_b(r['ocf_prev'])}, {_pct(r['ocf_growth'])}); "
+            f"capex {_b(r['capex'])} (year ago {_b(r['capex_prev'])}, {_pct(r['capex_growth'])}); "
+            f"free cash flow {_b(r['fcf'])} (year ago {_b(r['fcf_prev'])}); "
+            f"capex = {r['capex_to_revenue']:.1f}% of revenue and {r['capex_to_ocf']:.1f}% of operating cash flow."
+        )
+    c = data["combined"]
+    lines.append(
+        f"[TOTAL] Combined {', '.join(c['members'])}: revenue {_b(c['revenue'])} ({_pct(c['revenue_growth'])}); "
+        f"operating cash flow {_b(c['ocf'])} (year ago {_b(c['ocf_prev'])}, {_pct(c['ocf_growth'])}); "
+        f"capex {_b(c['capex'])} (year ago {_b(c['capex_prev'])}, {_pct(c['capex_growth'])}); "
+        f"free cash flow {_b(c['fcf'])} (year ago {_b(c['fcf_prev'])}); capex = {c['capex_to_revenue']:.1f}% of revenue."
+    )
+    return "\n".join(lines), ids
+
+
+def generate_sector_study(api_key: str, lang: str, data: dict, model: str = DEFAULT_MODEL) -> dict:
+    context, ids = study_context(data)
+    raw = _call_tool(
+        api_key,
+        model,
+        _STUDY_SYSTEM.format(style=STYLE["ar" if lang == "ar" else "en"]),
+        "Here are the figures. Write the thread.\n\n" + context,
+        STUDY_TOOL,
+        max_tokens=3500,
+    )
+    return {
+        "hook": str(raw.get("hook") or "").strip(),
+        "what_happening": str(raw.get("what_happening") or "").strip(),
+        "numbers": _keep(raw.get("numbers"), ids, 6),
+        "reveal": _keep(raw.get("reveal"), ids, 3),
+        "standouts": _keep(raw.get("standouts"), ids, 3),
+        "takeaway": str(raw.get("takeaway") or "").strip(),
+        "model": model,
+        "generated_at": datetime.utcnow().isoformat(timespec="seconds"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2c. Crisis radar - who a current crisis can hurt or help
+# ---------------------------------------------------------------------------
+
+CRISIS_KINDS = ["geopolitical", "energy", "shipping", "policy", "rates", "banking", "health", "trade", "disaster", "other"]
+
+_EXPOSURE = {
+    "type": "object",
+    "properties": {
+        "ticker": {"type": "string", "description": "A ticker from the KNOWN STOCKS list, exactly as written there."},
+        "why": {"type": "string", "description": "The chain of effect in one short sentence, e.g. 'tanker rates rise when ships avoid the Red Sea, and Bahri owns crude tankers'."},
+    },
+    "required": ["ticker", "why"],
+}
+
+
+def _crisis_tool(past_ids: list[str]) -> dict:
+    return {
+        "name": "crisis_radar",
+        "description": "Group today's headlines into the current crises and show which known stocks they can hurt or help.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "description": "The current crises or market-moving shocks (wars, attacks on shipping, oil or energy shocks, sanctions, tariffs, new laws or votes, bank stress, epidemics, disasters, local Saudi events). At most 4. Empty if there is none.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string", "description": "Short name of the crisis, max 8 words."},
+                            "kind": {"type": "string", "enum": CRISIS_KINDS},
+                            "scope": {"type": "string", "enum": ["global", "regional", "saudi", "us"]},
+                            "summary": {"type": "string", "description": "What is happening, 1-2 short sentences, only from the headlines."},
+                            "sources": {"type": "array", "items": {"type": "string"}, "description": "W ids of the headlines about this crisis."},
+                            "hurt": {"type": "array", "items": _EXPOSURE, "description": "Known stocks that can be pressured, at most 5."},
+                            "benefit": {"type": "array", "items": _EXPOSURE, "description": "Known stocks that can benefit, at most 5."},
+                            "decision_points": {
+                                "type": "array",
+                                "description": "What will decide how this develops (a vote, a court ruling, a central-bank meeting, a ceasefire, an earnings report), only if a headline mentions it. At most 3.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {"text": {"type": "string"}, "sources": {"type": "array", "items": {"type": "string"}}},
+                                    "required": ["text", "sources"],
+                                },
+                            },
+                            "similar_past": {"type": "string", "enum": past_ids + ["none"], "description": "The most similar past crisis from the list, or none."},
+                        },
+                        "required": ["title", "kind", "scope", "summary", "sources", "hurt", "benefit", "decision_points", "similar_past"],
+                    },
+                },
+            },
+            "required": ["events"],
+        },
+    }
+
+
+_CRISIS_SYSTEM = """You are Basira's crisis explainer for beginner investors.
+Rules:
+- The crises and every fact about them come ONLY from the headlines (W1..Wn). Never add events, numbers, dates or names that are not in them.
+- You may use general knowledge of what a listed company does and how sectors are linked (e.g. airlines burn jet fuel, tanker owners earn more when routes get longer, health insurers depend on government programs) to explain the chain of effect.
+- Pick companies ONLY from the KNOWN STOCKS list. Prefer clear, direct links over vague ones; include Saudi stocks when the link is real.
+- Describe exposure, not certainty: say "can be pressured" or "can benefit". No predictions of prices, no buy/sell words, no targets, no personal opinions.
+- {style}"""
+
+
+def generate_crisis_radar(api_key: str, lang: str, headlines: list[dict], universe: dict[str, str],
+                          past: list[dict], model: str = DEFAULT_MODEL) -> dict:
+    ids, lines = set(), []
+    for i, item in enumerate(headlines, start=1):
+        wid = f"W{i}"
+        ids.add(wid)
+        d = item["publish_date"].date() if isinstance(item.get("publish_date"), datetime) else item.get("publish_date")
+        lines.append(f"[{wid}] {d} | {item.get('source')} | {item.get('headline')}")
+    stocks = "\n".join(f"{t} | {n}" for t, n in universe.items())
+    past_lines = "\n".join(f"{c['id']}: {c['en']} (started {c['start']})" for c in past)
+    raw = _call_tool(
+        api_key,
+        model,
+        _CRISIS_SYSTEM.format(style=STYLE["ar" if lang == "ar" else "en"]),
+        "HEADLINES:\n" + "\n".join(lines) + "\n\nKNOWN STOCKS (ticker | name):\n" + stocks
+        + "\n\nPAST CRISES:\n" + past_lines,
+        _crisis_tool([c["id"] for c in past]),
+        max_tokens=5000,
+    )
+    return clean_radar(raw, ids, set(universe), {c["id"] for c in past})
+
+
+def clean_radar(raw: dict, valid_ids: set[str], tickers: set[str], past_ids: set[str]) -> dict:
+    """Drops crises without a headline, unknown tickers, empty reasons and
+    uncited decision points."""
+    events = []
+    for ev in (raw.get("events") or [])[:4]:
+        if not isinstance(ev, dict):
+            continue
+        sources = [s for s in dict.fromkeys(str(x).strip().upper() for x in ev.get("sources") or []) if s in valid_ids]
+        if not sources or not str(ev.get("title", "")).strip():
+            continue
+
+        def side(items):
+            out, seen = [], set()
+            for c in items or []:
+                t = str((c or {}).get("ticker", "")).strip().upper()
+                if t in tickers and t not in seen and str(c.get("why", "")).strip():
+                    seen.add(t)
+                    out.append({"ticker": t, "why": c["why"].strip()})
+            return out[:5]
+
+        points = []
+        for dp in (ev.get("decision_points") or [])[:3]:
+            src = [s for s in (str(x).strip().upper() for x in (dp or {}).get("sources") or []) if s in valid_ids]
+            if src and str(dp.get("text", "")).strip():
+                points.append({"text": dp["text"].strip(), "sources": src})
+        hurt, benefit = side(ev.get("hurt")), side(ev.get("benefit"))
+        benefit = [c for c in benefit if c["ticker"] not in {h["ticker"] for h in hurt}]
+        events.append({
+            "title": ev["title"].strip(),
+            "kind": ev.get("kind") if ev.get("kind") in CRISIS_KINDS else "other",
+            "scope": ev.get("scope") if ev.get("scope") in ("global", "regional", "saudi", "us") else "global",
+            "summary": str(ev.get("summary") or "").strip(),
+            "sources": sources,
+            "hurt": hurt,
+            "benefit": benefit,
+            "decision_points": points,
+            "similar_past": ev.get("similar_past") if ev.get("similar_past") in past_ids else None,
+        })
+    return {"events": events, "generated_at": datetime.utcnow().isoformat(timespec="seconds")}
+
+
+# ---------------------------------------------------------------------------
+# 2d. Experimental advisor (admin-only lab) - an opinion that is tracked
+# ---------------------------------------------------------------------------
+
+ADVISOR_TOOL = {
+    "name": "advisor_call",
+    "description": "Give an experimental investment opinion on this stock for the given horizon, with reasons.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "stance": {"type": "string", "enum": ["buy", "hold", "avoid"], "description": "buy = attractive now; hold = wait / no clear edge; avoid = risks outweigh the value."},
+            "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+            "summary": {"type": "string", "description": "The opinion in 2 short sentences."},
+            "reasons": _points("The main reasons for the opinion, strongest first.", 4),
+            "risks": _points("What could make this opinion wrong.", 3),
+            "change_mind": {"type": "string", "description": "One sentence: what would change this opinion (a number, an event, a price level vs fair value)."},
+            "lens_views": {
+                "type": "array",
+                "description": "For each investor lens (LG Graham, LB Buffett, LL Lynch, LT Templeton): how that investor's METHOD would see this stock and why, using the check results. Teach the method; never say the investor owns or bought this stock.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "lens": {"type": "string", "enum": ["graham", "buffett", "lynch", "templeton"]},
+                        "view": {"type": "string", "description": "1-2 short sentences."},
+                        "sources": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["lens", "view", "sources"],
+                },
+            },
+        },
+        "required": ["stance", "confidence", "summary", "reasons", "risks", "change_mind", "lens_views"],
+    },
+}
+
+_ADVISOR_SYSTEM = """You are the experimental advisor of Basira, a graduation project. An admin asks for your opinion
+to TEST how well an AI opinion performs; every call is stored and later scored against the real price.
+Rules:
+- Base the opinion ONLY on the data provided and cite the IDs (F, H, V, P, N1.., W1..) behind every reason and risk.
+- Weigh value (price vs the fair-value range V), financial strength (F), news and world events, and the horizon.
+- Think like the great investors through their published METHODS, given as lens results (LG Graham, LB Buffett,
+  LL Lynch, LT Templeton): explain when, how and why each method would buy or pass on this stock. Never claim
+  that an investor owns, bought or recommends this stock, and never tell the reader to copy anyone.
+- Say "hold" when the data gives no clear edge, and use low confidence when data is missing.
+- No price targets and no promises of returns.
+- {style}"""
+
+
+def generate_advice(api_key: str, lang: str, context: str, valid_ids: set[str], horizon_months: int,
+                    model: str = DEFAULT_MODEL) -> dict:
+    raw = _call_tool(
+        api_key,
+        model,
+        _ADVISOR_SYSTEM.format(style=STYLE["ar" if lang == "ar" else "en"]),
+        f"Horizon: {horizon_months} months.\n\n" + context,
+        ADVISOR_TOOL,
+        max_tokens=2500,
+    )
+    reasons = _keep(raw.get("reasons"), valid_ids, 4)
+    if not reasons:
+        raise AIError("The AI opinion had no reasons backed by Basira's data, so it was not saved.")
+    lens_ids = {"graham": "LG", "buffett": "LB", "lynch": "LL", "templeton": "LT"}
+    views, seen = [], set()
+    for v in raw.get("lens_views") or []:
+        key = (v or {}).get("lens")
+        src = [x for x in (str(y).strip().upper() for y in v.get("sources") or []) if x in valid_ids] if key in lens_ids else []
+        if key in lens_ids and key not in seen and lens_ids[key] in src and str(v.get("view", "")).strip():
+            seen.add(key)
+            views.append({"lens": key, "view": v["view"].strip(), "sources": src})
+    return {
+        "lens_views": views,
+        "stance": raw.get("stance") if raw.get("stance") in ("buy", "hold", "avoid") else "hold",
+        "confidence": raw.get("confidence") if raw.get("confidence") in ("low", "medium", "high") else "low",
+        "summary": str(raw.get("summary") or "").strip(),
+        "reasons": reasons,
+        "risks": _keep(raw.get("risks"), valid_ids, 3),
+        "change_mind": str(raw.get("change_mind") or "").strip(),
+        "model": model,
+    }
+
+
+# ---------------------------------------------------------------------------
 # 3. Sentiment for Arabic headlines
 # ---------------------------------------------------------------------------
 
