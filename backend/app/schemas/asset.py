@@ -110,6 +110,17 @@ class ValuationOut(BaseModel):
     target_gap_pct: float | None
 
 
+class KeyStatsOut(BaseModel):
+    """Per-share figures a beginner looks for first. Each is None when the
+    provider did not report it; P/E and the dividend yield are calculated
+    from the last stored closing price."""
+
+    eps: float | None = None
+    pe_ratio: float | None = None
+    dividend_per_share: float | None = None
+    dividend_yield_pct: float | None = None
+
+
 class AssetDetailOut(AssetSummaryOut):
     """Full shape for the asset detail page: profile + recent prices +
     latest financial statement + the computed ratios and XAI thesis card for
@@ -124,3 +135,7 @@ class AssetDetailOut(AssetSummaryOut):
     valuation: ValuationOut | None = None
     ai_available: bool = False
     shares_outstanding: float | None = None
+    key_stats: KeyStatsOut | None = None
+    # "As of" information, so the reader always knows how old the data is.
+    price_source: str | None = None
+    data_updated_at: datetime | None = None

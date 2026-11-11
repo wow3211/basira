@@ -54,6 +54,7 @@ export default function FairValueCard({ valuation, currency }) {
       </div>
 
       <p className="text-xl font-black leading-8">{headline}</p>
+      <p className="text-xs text-basira-cream-dim -mt-3">{t("fvNote")}</p>
 
       {/* Range bar (always left-to-right: low -> high values) */}
       <div dir="ltr" className="pt-8 pb-10">

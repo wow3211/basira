@@ -21,7 +21,8 @@ from app.services import alpha_vantage_client as av
 from app.services import news_feed_client
 from app.services import sahmk_client as sahmk
 from app.services import wikidata_client
-from app.services.news_engine import select_articles
+from app.services import symbol_lookup
+from app.services.news_engine import company_terms, select_articles
 
 CEO_RECHECK_DAYS = 30
 HISTORY_RECHECK_DAYS = 7
@@ -268,7 +269,8 @@ def ingest_asset(db: Session, ticker: str, configured_key: str) -> Asset:
     # a user who's already spent that budget on price/financials shouldn't
     # get a 502 just because there's no quota left for the news call too.
     try:
-        news_items = select_articles(av.get_news_sentiment(ticker, api_key))
+        about = company_terms(ticker, overview.get("asset_name"), *symbol_lookup.aliases_for(ticker))
+        news_items = select_articles(av.get_news_sentiment(ticker, api_key), about=about)
     except av.AlphaVantageError:
         news_items = []
     # Free-cash-flow history for the DCF fair-value method - optional too.
@@ -470,4 +472,5 @@ def _ingest_saudi_news(db: Session, asset: Asset, name_ar: str | None, name_en: 
             items = [i for i in items if i["relevance_score"] is None or i["relevance_score"] >= av.MIN_RELEVANCE]
         except ai_analyst.AIError:
             pass
-    _upsert_news(db, asset, select_articles(items), None, method)
+    about = company_terms(asset.ticker, name_ar, name_en, asset.asset_name, *symbol_lookup.aliases_for(asset.ticker))
+    _upsert_news(db, asset, select_articles(items, about=about), None, method)

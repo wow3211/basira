@@ -26,6 +26,7 @@ from app.services.asset_ingestion import resolve_ai_key
 from app.models.market_news import MarketNews
 from app.services.market_service import MAX_AGE_DAYS, _cache, _set_cache, latest_world_news, refresh_world_news, sources_for
 from app.services.news_engine import select_articles
+from app.services import sectors as sector_rules
 from app.services.sectors import SECTOR_KEYS, label as sector_label
 from app.services.symbol_lookup import _COMPANIES
 
@@ -115,7 +116,8 @@ def balanced_headlines(db: Session, prefer: str) -> list[dict]:
     cutoff = datetime.utcnow() - timedelta(days=MAX_AGE_DAYS)
     rows = db.query(MarketNews).filter(MarketNews.publish_date >= cutoff).order_by(MarketNews.publish_date.desc()).limit(300).all()
     items = [{"headline": r.headline, "source": r.source, "url": r.url, "publish_date": r.publish_date,
-              "language": r.language, "sectors": r.sectors or []} for r in rows]
+              "language": r.language, "sectors": r.sectors or []} for r in rows
+             if not sector_rules.off_topic(r.headline)]
     items = select_articles(items, limit=200)
     items.sort(key=lambda a: (a.get("language") == prefer, a["publish_date"]), reverse=True)
     chosen, seen = [], set()

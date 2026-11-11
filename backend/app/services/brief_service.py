@@ -20,7 +20,7 @@ from app.models.news_article import NewsArticle
 from app.models.price_record import PriceRecord
 from app.services import ai_analyst, valuation_engine
 from app.services.asset_ingestion import resolve_ai_key
-from app.services.news_engine import dedupe_rows
+from app.services.news_engine import dedupe_rows, terms_for_asset
 from app.services.ratio_engine import compute_ratios
 
 
@@ -108,7 +108,7 @@ def _context(db: Session, asset: Asset, insight: CompanyInsight):
             "sentiment_score": a.sentiment_score,
             "summary": a.summary,
         }
-        for a in dedupe_rows(rows, 10)
+        for a in dedupe_rows(rows, 10, about=terms_for_asset(asset))
     ]
 
     company = {

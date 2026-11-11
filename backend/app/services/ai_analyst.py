@@ -764,7 +764,9 @@ def tag_sectors(api_key: str, headlines: list[str], keys: list[str], model: str 
         model,
         "You tag business and world news headlines (Arabic or English) with the market sectors they can affect. "
         "Use 1-3 sectors per headline. 'macro' = the whole economy or market (rates, inflation, jobs, indices, trade policy). "
-        "Tag a sector only when the headline clearly concerns it.",
+        "Tag a sector only when the headline clearly concerns it. "
+        "Return an EMPTY list for a headline that is not about business, the economy, markets or an event that can "
+        "move them: sport, entertainment, celebrities, lifestyle, weather, personal-finance advice columns and shopping deals.",
         f"Sectors: {', '.join(keys)}\nHeadlines:\n{numbered}",
         tool,
         max_tokens=4000,
@@ -776,8 +778,8 @@ def tag_sectors(api_key: str, headlines: list[str], keys: list[str], model: str 
         except (KeyError, TypeError, ValueError):
             continue
         tags = [t for t in dict.fromkeys(item.get("sectors") or []) if t in keys][:3]
-        if 0 <= idx < len(headlines) and tags:
-            out[idx] = tags
+        if 0 <= idx < len(headlines):
+            out[idx] = tags  # an empty list means "not market news"
     return out
 
 

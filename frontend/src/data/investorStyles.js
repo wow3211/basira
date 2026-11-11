@@ -155,9 +155,9 @@ export const CHECKS = {
 };
 
 export const FIT = {
-  fits: { ar: "يطابق الأسلوب", en: "Fits the method", cls: "bg-emerald-400/15 text-emerald-300" },
-  partly: { ar: "يطابق جزئيا", en: "Partly fits", cls: "bg-amber-400/15 text-amber-300" },
-  no: { ar: "ما يطابق", en: "Does not fit", cls: "bg-red-400/15 text-red-300" },
+  fits: { ar: "يحقق كل الشروط", en: "Meets all criteria", cls: "bg-emerald-400/15 text-emerald-300" },
+  partly: { ar: "يحقق نصف الشروط أو أكثر", en: "Meets half or more", cls: "bg-amber-400/15 text-amber-300" },
+  no: { ar: "يحقق أقل من نصف الشروط", en: "Meets fewer than half", cls: "bg-red-400/15 text-red-300" },
   insufficient: { ar: "بيانات ناقصة", en: "Not enough data", cls: "bg-basira-cream/10 text-basira-cream-dim" },
 };
 

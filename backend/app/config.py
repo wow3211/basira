@@ -35,3 +35,16 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+DEFAULT_SECRET_KEY = "dev-secret-change-me"
+
+
+def unsafe_settings() -> list[str]:
+    """Problems that are fine on a developer laptop but not on a public
+    server. Shown in the log at start-up (see main.py)."""
+    problems = []
+    if settings.secret_key == DEFAULT_SECRET_KEY:
+        problems.append("SECRET_KEY is not set: sign-in tokens are signed with the public default key.")
+    if settings.database_url.startswith("sqlite"):
+        problems.append("DATABASE_URL is not set: using a local SQLite file that a cloud host deletes on restart.")
+    return problems

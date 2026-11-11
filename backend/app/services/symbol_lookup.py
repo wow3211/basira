@@ -157,6 +157,14 @@ _COMPANIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("KSA", "iShares MSCI Saudi Arabia ETF", ("saudi", "saudi arabia", "السعودية", "سعودي", "تداول")),
 ]
 
+def aliases_for(ticker: str) -> tuple[str, ...]:
+    """The display name and known spellings of a curated company ('' if unknown)."""
+    for code, name, aliases in _COMPANIES:
+        if code == (ticker or "").upper():
+            return (name, *aliases)
+    return ()
+
+
 _ARABIC_DIACRITICS = re.compile(r"[ً-ٰٟـ]")
 
 

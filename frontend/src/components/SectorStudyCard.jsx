@@ -55,7 +55,9 @@ export default function SectorStudyCard() {
     setState((s) => ({ ...s, loading: true, error: "" }));
     getSectorStudy(choice, lang, force)
       .then((body) => setState({ loading: false, body, error: body.data ? body.error || "" : body.error || t("studyError") }))
-      .catch((err) => setState({ loading: false, body: null, error: err.response?.data?.detail || t("studyError") }))
+      .catch((err) => setState((s) => err.response?.status === 429
+        ? { loading: false, body: s.body, error: t("errLimit") }
+        : { loading: false, body: null, error: err.response?.data?.detail || t("studyError") }))
       .finally(() => { inflight.current = ""; });
   }
 

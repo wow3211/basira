@@ -60,7 +60,80 @@ def headline_key(headline: str) -> str:
     return " ".join(text.split()[:12])
 
 
-def select_articles(articles: list[dict], limit: int = 10, now: _dt | None = None) -> list[dict]:
+# A stock's news list should be about that company. Two kinds of "general"
+# articles slip through a provider's relevance score: market round-ups that
+# list many tickers ("5 stocks to watch", "Wall Street closes higher") and
+# pieces that only mention the company in passing. general_article() spots both.
+STRONG_RELEVANCE = 0.75
+
+_NAME_NOISE = _re.compile(
+    r"\b(inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|group|usa|sa|nv|ag|"
+    r"class [a-c]|common stock|ordinary shares?|adr)\b\.?", _re.IGNORECASE)
+_ROUNDUP_EN = _re.compile(
+    r"\b(stocks? to (buy|watch|sell|avoid)|top \d+|best \w+ stocks|\d+ (\w+ )?(stocks|shares|companies)|"
+    r"market (wrap|recap|update|today|open|close|rally|sell-?off)|stock market today|wall street|dow jones|"
+    r"s&p 500|nasdaq composite|pre-?market|after-?hours|movers|week ahead|what to watch|"
+    r"earnings (calendar|this week|to watch)|stock futures|futures (rise|fall|slip|climb))\b", _re.IGNORECASE)
+_ROUNDUP_AR = _re.compile(
+    r"(تاسي|مؤشر السوق|المؤشر العام|السوق السعودي[ة]? (يغلق|ينهي|يرتفع|يتراجع|يفتتح|يصعد|يهبط)|"
+    r"الأسهم السعودية|سوق الأسهم|الأسهم الأكثر|أبرز الأسهم|ملخص السوق|إغلاق السوق|تداولات اليوم)")
+_ARABIC = _re.compile(r"[؀-ۿ]")
+
+
+def company_terms(ticker: str | None, *names: str | None) -> list[str]:
+    """Words that show a headline is about this company: its ticker and the
+    core of each known name ("Rocket Lab USA Inc" -> "rocket lab")."""
+    terms: list[str] = []
+    code = (ticker or "").split(".")[0].strip()
+    if len(code) >= 3:
+        terms.append(code.lower())
+    for name in names:
+        if not name:
+            continue
+        core = _re.sub(r"\(.*?\)", " ", name)
+        core = " ".join(_NAME_NOISE.sub(" ", core).replace(",", " ").replace(".com", " ").split())
+        core = _re.sub(r"^(شركة|مجموعة)\s+", "", core).strip().lower()
+        if len(core) >= 3:
+            terms.append(core)
+            words = core.split()
+            if len(words) > 2:
+                terms.append(" ".join(words[:2]))
+    return list(dict.fromkeys(terms))
+
+
+def terms_for_asset(asset) -> list[str]:
+    """company_terms() for a stored asset, with the curated English and
+    Arabic spellings of well-known companies."""
+    from app.services import symbol_lookup
+
+    return company_terms(asset.ticker, asset.asset_name, *symbol_lookup.aliases_for(asset.ticker))
+
+
+def names_company(headline: str, terms: list[str]) -> bool:
+    text = (headline or "").lower()
+    for term in terms:
+        if _ARABIC.search(term):  # Arabic attaches prefixes (و، ل، ب) to a name
+            if term in text:
+                return True
+        elif _re.search(rf"(?<!\w){_re.escape(term)}(?!\w)", text):
+            return True
+    return False
+
+
+def general_article(headline: str, terms: list[str] | None, relevance: float | None = None) -> bool:
+    """True for a market round-up, or for an article that does not name the
+    company and whose relevance is not clearly high."""
+    if not terms:
+        return False
+    if names_company(headline, terms):
+        return False
+    if _ROUNDUP_EN.search(headline or "") or _ROUNDUP_AR.search(headline or ""):
+        return True
+    return relevance is not None and relevance < STRONG_RELEVANCE
+
+
+def select_articles(articles: list[dict], limit: int = 10, now: _dt | None = None,
+                    about: list[str] | None = None) -> list[dict]:
     """Dedupe by URL and by headline, drop anything older than MAX_AGE_DAYS,
     then rank: most relevant first, newest breaking ties. Each article is a
     dict with headline/url/publish_date and optional relevance_score."""
@@ -72,6 +145,8 @@ def select_articles(articles: list[dict], limit: int = 10, now: _dt | None = Non
     # Newest first so that, among duplicates, the most recent copy wins.
     for art in sorted(articles, key=lambda a: a["publish_date"], reverse=True):
         if art["publish_date"] < cutoff:
+            continue
+        if general_article(art["headline"], about, art.get("relevance_score")):
             continue
         key = headline_key(art["headline"])
         if art["url"] in seen_urls or (key and key in seen_heads):
@@ -87,7 +162,7 @@ def select_articles(articles: list[dict], limit: int = 10, now: _dt | None = Non
     return kept[:limit]
 
 
-def dedupe_rows(rows: list, limit: int = 10, min_relevance: float = 0.50) -> list:
+def dedupe_rows(rows: list, limit: int = 10, min_relevance: float = 0.50, about: list[str] | None = None) -> list:
     """Same idea as select_articles() but for stored NewsArticle rows (newest
     first): hides duplicates and low-relevance rows already in the database,
     including any saved before these quality rules existed."""
@@ -97,6 +172,8 @@ def dedupe_rows(rows: list, limit: int = 10, min_relevance: float = 0.50) -> lis
     for row in rows:
         relevance = getattr(row, "relevance_score", None)
         if relevance is not None and relevance < min_relevance:
+            continue
+        if general_article(row.headline, about, relevance):
             continue
         key = headline_key(row.headline)
         if row.url in seen_urls or (key and key in seen_heads):

@@ -22,6 +22,13 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
+  // The session expired (or the token is no longer valid): sign out locally.
+  useEffect(() => {
+    const onUnauthorized = () => setUser(null);
+    window.addEventListener("basira:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("basira:unauthorized", onUnauthorized);
+  }, []);
+
   async function login(email, password) {
     const { access_token } = await loginUser({ email, password });
     localStorage.setItem("basira_token", access_token);

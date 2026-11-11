@@ -1,3 +1,4 @@
+import Term from "../components/Term";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -252,6 +253,9 @@ export default function Dashboard() {
   const prevPrice = asset?.prices?.[1];
   const dayChange = latestPrice && prevPrice && prevPrice.close_price ? ((latestPrice.close_price - prevPrice.close_price) / prevPrice.close_price) * 100 : null;
   const latestStatement = asset?.financial_statements?.[0];
+  const stats = asset?.key_stats;
+  // How old the stored price is, in days (weekends and holidays make 1-3 days normal).
+  const priceAgeDays = latestPrice ? Math.floor((Date.now() - new Date(`${latestPrice.date}T00:00:00Z`).getTime()) / 86400000) : null;
   const thesis = asset?.investment_thesis;
   const ratios = asset?.financial_ratios || [];
   const newsArticles = asset?.news_articles || [];
@@ -390,6 +394,19 @@ export default function Dashboard() {
                     )}
                   </div>
                 )}
+                {latestPrice && (
+                  <div className="space-y-1 text-xs text-basira-cream-dim">
+                    <p>
+                      <Term id="price">{t("asOfClose")}</Term>{" "}
+                      <b dir="ltr" className="text-basira-cream">{latestPrice.date}</b>
+                      {asset.price_source && <> · {t("asOfSource")} {asset.price_source}</>}
+                      {" · "}{t("asOfNotLive")}
+                    </p>
+                    {priceAgeDays !== null && priceAgeDays > 4 && (
+                      <p className="text-amber-300" role="status">{t("asOfStale", { n: priceAgeDays })}</p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <PriceHistoryChart
@@ -409,10 +426,24 @@ export default function Dashboard() {
                 {latestPrice ? (
                   <>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    <Stat label={t("high")} value={formatMoney(latestPrice.high_price, asset.currency)} />
-                    <Stat label={t("low")} value={formatMoney(latestPrice.low_price, asset.currency)} />
-                    <Stat label={t("volume")} value={formatNumber(latestPrice.volume)} />
+                    <Stat term="high" label={t("high")} value={formatMoney(latestPrice.high_price, asset.currency)} />
+                    <Stat term="low" label={t("low")} value={formatMoney(latestPrice.low_price, asset.currency)} />
+                    <Stat term="volume" label={t("volume")} value={formatNumber(latestPrice.volume)} />
                   </div>
+                  {stats && (
+                    <div>
+                      <h3 className="font-bold mb-3">{t("keyStatsTitle")}</h3>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <Stat term="pe" label={t("statPe")} value={stats.pe_ratio == null ? "—" : `${formatNumber(stats.pe_ratio)}x`}
+                          note={stats.pe_ratio == null && stats.eps != null && stats.eps <= 0 ? t("statPeLoss") : null} />
+                        <Stat term="eps" label={t("statEps")} value={stats.eps == null ? "—" : formatMoney(stats.eps, asset.currency)} />
+                        <Stat term="dividend" label={t("statDividend")} value={stats.dividend_per_share == null ? "—" : formatMoney(stats.dividend_per_share, asset.currency)}
+                          note={stats.dividend_per_share === 0 ? t("statNoDividend") : null} />
+                        <Stat term="dividendYield" label={t("statYield")} value={stats.dividend_yield_pct == null ? "—" : `${stats.dividend_yield_pct.toFixed(2)}%`} />
+                      </div>
+                      <p className="text-[11px] text-basira-cream-dim/80 mt-2">{t("keyStatsNote", { date: latestPrice.date })}</p>
+                    </div>
+                  )}
                   </>
                 ) : (
                   <p className="text-basira-cream-dim">{t("noPrices")}</p>
@@ -424,10 +455,10 @@ export default function Dashboard() {
                         ? t("latestStatementsAnnual", { year: latestStatement.year })
                         : t("latestStatements", { year: latestStatement.year, quarter: latestStatement.quarter })}</h3>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      <Stat label={t("revenue")} value={formatMoney(latestStatement.revenue, asset.currency)} />
-                      <Stat label={t("netIncome")} value={formatMoney(latestStatement.net_income, asset.currency)} />
-                      <Stat label={t("totalDebt")} value={formatMoney(latestStatement.total_debt, asset.currency)} />
-                      <Stat label={t("totalEquity")} value={formatMoney(latestStatement.total_equity, asset.currency)} />
+                      <Stat term="revenue" label={t("revenue")} value={formatMoney(latestStatement.revenue, asset.currency)} />
+                      <Stat term="netIncome" label={t("netIncome")} value={formatMoney(latestStatement.net_income, asset.currency)} />
+                      <Stat term="totalDebt" label={t("totalDebt")} value={formatMoney(latestStatement.total_debt, asset.currency)} />
+                      <Stat term="totalEquity" label={t("totalEquity")} value={formatMoney(latestStatement.total_equity, asset.currency)} />
                     </div>
                   </div>
                 )}
@@ -445,7 +476,7 @@ export default function Dashboard() {
                           <div key={ratio.ratio_name} className="rounded-xl bg-basira-navy px-4 py-3">
                             <div className="flex items-center justify-between gap-3 mb-1.5">
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold text-sm">{display.labelKey ? t(display.labelKey) : ratio.ratio_name}</span>
+                                <Term id={ratio.ratio_name} className="font-semibold text-sm">{display.labelKey ? t(display.labelKey) : ratio.ratio_name}</Term>
                                 <span className="text-sm text-basira-cream-dim" dir="ltr">
                                   {display.format(ratio.value)}
                                 </span>
@@ -462,7 +493,7 @@ export default function Dashboard() {
 
                 {newsArticles.length > 0 ? (
                   <div className="border-t border-basira-cream/10 pt-6">
-                    <h3 className="font-bold mb-3">{t("newsTitle")}</h3>
+                    <h3 className="font-bold mb-3"><Term id="sentiment">{t("newsTitle")}</Term></h3>
                     <div className="space-y-3">
                       {newsArticles.map((article) => {
                         const display = sentimentBadge(article.sentiment_score);
@@ -527,13 +558,14 @@ function RefreshIcon({ spinning }) {
   );
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, term, note }) {
   return (
     <div className="rounded-xl bg-basira-navy px-4 py-3">
-      <p className="text-xs text-basira-cream-dim/70 mb-1">{label}</p>
+      <p className="text-xs text-basira-cream-dim mb-1">{term ? <Term id={term}>{label}</Term> : label}</p>
       <p className="font-bold" dir="ltr">
         {value}
       </p>
+      {note && <p className="text-[11px] text-basira-cream-dim mt-1">{note}</p>}
     </div>
   );
 }

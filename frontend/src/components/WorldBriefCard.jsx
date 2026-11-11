@@ -18,7 +18,7 @@ export default function WorldBriefCard() {
     setState((s) => ({ ...s, loading: true, error: "" }));
     getMarketBrief(lang, force)
       .then((data) => setState({ loading: false, data, error: data.error || "" }))
-      .catch(() => setState({ loading: false, data: null, error: t("aiError") }))
+      .catch((err) => setState((s) => ({ loading: false, data: s.data, error: err.response?.status === 429 ? t("errLimit") : t("aiError") })))
       .finally(() => { inflight.current = ""; });
   }
 

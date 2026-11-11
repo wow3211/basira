@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -5,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (ensures all models are registered on Base.metadata)
 from app.api.routes import advisor, assets, insights, auth, data_sources, market, users, watchlist
-from app.config import settings
+from app.config import settings, unsafe_settings
 from app.database import Base, engine
 
 
@@ -14,6 +15,8 @@ async def lifespan(app: FastAPI):
     # For local/dev use only - real deployments manage schema changes with
     # Alembic migrations (see backend/alembic/), not create_all().
     Base.metadata.create_all(bind=engine)
+    for problem in unsafe_settings():
+        logging.getLogger("basira").warning("UNSAFE CONFIGURATION: %s", problem)
     yield
 
 

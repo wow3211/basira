@@ -24,8 +24,12 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const isLogin = error.config?.url?.includes("/api/auth/login");
+    if (error.response?.status === 401 && !isLogin) {
       localStorage.removeItem("basira_token");
+      // AuthContext listens for this and clears the user, which sends every
+      // protected page back to the login screen.
+      window.dispatchEvent(new Event("basira:unauthorized"));
     }
     return Promise.reject(error);
   }

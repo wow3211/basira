@@ -39,7 +39,7 @@ export default function ReportCard({ ticker, thesis, available }) {
     setState((s) => ({ ...s, loading: true, error: "" }));
     getBrief(ticker, lang, force)
       .then((data) => setState({ loading: false, data, error: data.error || "" }))
-      .catch(() => setState((s) => ({ ...s, loading: false, error: t("aiError") })))
+      .catch((err) => setState((s) => ({ ...s, loading: false, error: err.response?.status === 429 ? t("errLimit") : t("aiError") })))
       .finally(() => { inflight.current = ""; });
   }
 
@@ -122,7 +122,10 @@ export default function ReportCard({ ticker, thesis, available }) {
               <div className="mt-3">{evidenceList}</div>
             </details>
           )}
-          <p className="text-[11px] text-basira-cream-dim/70">{t("aiDisclaimerShort")}</p>
+          <p className="text-[11px] text-basira-cream-dim/70">
+            {brief.generated_at && <><span>{t("aiWrittenOn")} <span dir="ltr">{String(brief.generated_at).slice(0, 10)}</span>. </span></>}
+            {t("aiDisclaimerShort")}
+          </p>
         </div>
       )}
 

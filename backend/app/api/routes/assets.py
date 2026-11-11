@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.core import limits
 from app.api.deps import get_current_user
 from app.config import settings
 from app.database import get_db
@@ -17,7 +18,7 @@ from app.schemas.asset import AssetDetailOut, AssetSummaryOut, InvestmentThesisO
 from app.services import search_log
 from app.services import alpha_vantage_client as av
 from app.services import ai_analyst, symbol_lookup, valuation_engine, xai_engine
-from app.services.news_engine import dedupe_rows
+from app.services.news_engine import dedupe_rows, terms_for_asset
 from app.services.ratio_engine import explain_en
 from app.services import sahmk_client
 from app.services.asset_ingestion import (
@@ -29,6 +30,29 @@ from app.services.asset_ingestion import (
 )
 
 router = APIRouter(prefix="/api/assets", tags=["assets"])
+
+
+def _num(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _key_stats(price: float | None, fundamentals: dict) -> dict:
+    """EPS, P/E, dividend per share and dividend yield from the stored
+    fundamentals. P/E is only meaningful for a company with positive
+    earnings, so it is left empty for a loss-making one."""
+    eps = _num(fundamentals.get("eps"))
+    dividend = _num(fundamentals.get("dividend_per_share"))
+    pe = None
+    if price and eps and eps > 0:
+        pe = price / eps
+    elif eps is None:
+        stored = _num(fundamentals.get("pe_ratio"))
+        pe = stored if stored and stored > 0 else None
+    dividend_yield = dividend / price * 100 if price and dividend is not None and dividend >= 0 else None
+    return {"eps": eps, "pe_ratio": pe, "dividend_per_share": dividend, "dividend_yield_pct": dividend_yield}
 
 
 def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut:
@@ -57,7 +81,7 @@ def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut
         .limit(40)
         .all()
     )
-    news_articles = dedupe_rows(news_articles, 10)
+    news_articles = dedupe_rows(news_articles, 10, about=terms_for_asset(asset))
 
     # UC03 - (re)generate the XAI thesis card from the latest statement
     # every time the dashboard is loaded, so it never goes stale after a
@@ -102,6 +126,7 @@ def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut
     insight = db.query(CompanyInsight).filter(CompanyInsight.asset_id == asset.id).first()
     ceo = None
     valuation = None
+    key_stats = None
     if insight is not None:
         if insight.ceo_name:
             ceo = {
@@ -114,6 +139,7 @@ def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut
             valuation = valuation_engine.assess(
                 prices[0].close_price if prices else None, insight.fundamentals, asset.sector
             )
+            key_stats = _key_stats(prices[0].close_price if prices else None, insight.fundamentals)
 
     return AssetDetailOut.model_validate(
         {
@@ -122,6 +148,9 @@ def _asset_detail(db: Session, asset: Asset, lang: str = "ar") -> AssetDetailOut
             "valuation": valuation,
             "ai_available": resolve_ai_key(db) is not None,
             "shares_outstanding": getattr(asset, "shares_outstanding", None),
+            "key_stats": key_stats,
+            "price_source": "Sahmk" if asset.ticker.endswith(".SR") else "Alpha Vantage",
+            "data_updated_at": insight.data_updated_at if insight is not None else None,
             "prices": prices,
             "financial_statements": statements,
             "financial_ratios": financial_ratios,
@@ -219,7 +248,9 @@ def refresh_asset(
 ):
     """UC04 - Retrieve External Data, triggered on demand: fetches `ticker`
     from Alpha Vantage right now and upserts it, so a stock nobody has
-    searched for before becomes available immediately."""
+    searched for before becomes available immediately. Limited per user,
+    because the free data plan is shared by the whole site."""
+    limits.check_user_limit(user, "refresh")
     try:
         if sahmk_client.parse_saudi_ticker(ticker):
             asset = ingest_saudi_asset(db, ticker, settings.sahmk_api_key)
@@ -239,7 +270,7 @@ def get_ai_brief(
     lang: str = "ar",
     force: bool = False,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """AI company brief (Claude): value drivers, plans, current challenges and
     a plain reading of the fair value - every point cites its source. Cached
@@ -251,6 +282,8 @@ def get_ai_brief(
     asset = db.query(Asset).filter(Asset.ticker == sahmk_client.canonical_ticker(ticker)).first()
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"'{ticker}' isn't in our database yet.")
+    if force:
+        limits.check_user_limit(user, "regenerate")
     return get_brief(db, asset, lang, force)
 
 

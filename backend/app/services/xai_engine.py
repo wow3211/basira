@@ -19,12 +19,13 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.models.asset import Asset
 from app.models.evidence import Evidence
 from app.models.financial_ratio import FinancialRatio
 from app.models.financial_statement import FinancialStatement
 from app.models.investment_thesis_card import InvestmentThesisCard
 from app.models.news_article import NewsArticle
-from app.services.news_engine import classify_sentiment, dedupe_rows
+from app.services.news_engine import classify_sentiment, dedupe_rows, terms_for_asset
 from app.services.ratio_engine import compute_ratios
 
 _RISK_RANK = {"Low": 0, "Medium": 1, "High": 2}
@@ -113,7 +114,8 @@ def generate_thesis(db: Session, asset_id: str) -> InvestmentThesisCard | None:
         .all()
     )
     # Same story syndicated to several sites must count once, not three times.
-    recent_articles = dedupe_rows(recent_articles, _MAX_NEWS_EVIDENCE)
+    asset = db.get(Asset, asset_id)
+    recent_articles = dedupe_rows(recent_articles, _MAX_NEWS_EVIDENCE, about=terms_for_asset(asset) if asset else None)
     # Only the two strongest positive and two strongest negative stories become
     # evidence (strength x relevance) - the full list stays in the news section.
     by_category: dict[str, list] = {"strength": [], "risk": []}

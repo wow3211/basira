@@ -57,9 +57,14 @@ export default function Watchlist() {
                     <p className="font-bold truncate">{item.asset_name || item.ticker}</p>
                     <p className="text-xs text-basira-cream-dim">{item.ticker}</p>
                   </div>
-                  <p className="font-bold shrink-0" dir="ltr">
-                    {item.latest_close !== null ? formatMoney(item.latest_close, item.currency) : "—"}
-                  </p>
+                  <div className="shrink-0 text-end">
+                    <p className="font-bold" dir="ltr">
+                      {item.latest_close !== null ? formatMoney(item.latest_close, item.currency) : "—"}
+                    </p>
+                    {item.latest_price_date && (
+                      <p className="text-[11px] text-basira-cream-dim">{t("asOfClose")} <span dir="ltr">{item.latest_price_date}</span></p>
+                    )}
+                  </div>
                 </Link>
                 <button
                   onClick={() => handleRemove(item.ticker)}

@@ -42,6 +42,9 @@ def _no_extra_network(monkeypatch):
     """The newer optional sources (cash flow, Wikidata CEO, Saudi news feed,
     Claude) must never reach the network in tests; individual tests replace
     these stubs when they want to exercise them."""
+    from app.core import limits
+
+    limits.reset()  # usage limits are kept in memory; start every test clean
     from app.config import settings
     from app.services import alpha_vantage_client, news_feed_client, wikidata_client
 

@@ -57,9 +57,42 @@ _KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
+# Tag for a headline that is not market news at all (sport, entertainment,
+# lifestyle, personal-finance advice, shopping deals). The general feeds carry
+# many of these; they are hidden from every news list.
+OFF_TOPIC = "none"
+
+_OFF_TOPIC_EN = re.compile(
+    r"(^(i'm|i am|i have|i want|my |we're|we are|we have|should i|can i|how (do|can|should) i|is it (ok|too late)|dear )"
+    r"|\b(horoscope|recipe|celebrity|celebrities|movie review|film review|box office|tv show|tv series|reality show|"
+    r"nfl|nba|mlb|nhl|premier league|champions league|world cup|olympics?|super bowl|grand prix|grammys?|oscars?|emmys?|"
+    r"fashion week|red carpet|wedding|divorce|dating|royal family|weather forecast|lottery|powerball|mega millions|"
+    r"crossword|wordle|quiz|best credit cards?|credit card (deals|rewards|perks)|mortgage rates today|"
+    r"(savings|cd|heloc|refinance) rates today|black friday deals?|cyber monday deals?|prime day deals?|"
+    r"deals? of the day|gift guide|gift ideas|coupons?|how to (save|budget|retire)|retire(ment)? (at|with) \$?\d|"
+    r"social security (check|checks|payment|cola)|if you('d| had) invested|net worth of)\b)", re.IGNORECASE)
+_OFF_TOPIC_AR = re.compile(
+    r"(مباراة|مباريات|الدوري|دوري أبطال|كأس العالم|المنتخب|منتخب|لاعب|مدرب|هدف قاتل|ريال مدريد|برشلونة|أولمبياد|"
+    r"فيلم|مسلسل|الفنان|الفنانة|الممثل|الممثلة|مهرجان|أغنية|ألبوم|حفل زفاف|طلاق|الأبراج|برجك|حالة الطقس|"
+    r"وصفة|طبق اليوم|مشاهير|نجم الكرة|نجمة)")
+
+
+def off_topic(headline: str) -> bool:
+    """True when a headline is clearly not business, economy or market news."""
+    text = (headline or "").strip()
+    return bool(_OFF_TOPIC_EN.search(text) or _OFF_TOPIC_AR.search(text))
+
+
+def on_topic(tags: list[str] | None) -> bool:
+    return OFF_TOPIC not in (tags or [])
+
+
 def keyword_sectors(headline: str) -> list[str]:
-    """Best-effort tags from keywords; 'macro' when nothing more specific
-    matches, so every headline lands somewhere."""
+    """Best-effort tags from keywords: OFF_TOPIC for a headline that is not
+    market news, otherwise the matching sectors, or 'macro' when nothing more
+    specific matches."""
+    if off_topic(headline):
+        return [OFF_TOPIC]
     text = " " + re.sub(r"[^\w&]+", " ", (headline or "").lower()) + " "
     found = [key for key, words in _KEYWORDS.items() if any(w in text for w in words)]
     specific = [k for k in found if k != "macro"]

@@ -75,6 +75,8 @@ def _refresh_world_news(db: Session, force: bool = False) -> int:
         items = []
     seen: set[str] = set()
     for item in select_articles(items, limit=80):
+        if sectors.off_topic(item["headline"]):
+            continue  # sport, entertainment, advice columns: never stored
         url = item["url"][:1000]
         if url in seen or db.query(MarketNews).filter(MarketNews.url == url).first():
             continue
@@ -109,6 +111,7 @@ def latest_world_news(db: Session, prefer: str = "en", limit: int = 15) -> list[
     items = [
         {"headline": r.headline, "source": r.source, "url": r.url, "publish_date": r.publish_date, "language": r.language}
         for r in rows
+        if sectors.on_topic(_tags(r))
     ]
     items = select_articles(items, limit=80)
     items.sort(key=lambda a: (a.get("language") == prefer, a["publish_date"]), reverse=True)
@@ -173,8 +176,23 @@ def tag_untagged(db: Session, limit: int = 80) -> None:
         except ai_analyst.AIError:
             tags = {}
     for i, row in enumerate(rows):
-        row.sectors = tags.get(i) or sectors.keyword_sectors(row.headline)
+        by_keyword = sectors.keyword_sectors(row.headline)
+        if tags.get(i):
+            row.sectors = tags[i]
+        elif i in tags and by_keyword == ["macro"]:
+            # The AI found no market angle and no keyword points to a sector.
+            row.sectors = [sectors.OFF_TOPIC]
+        else:
+            row.sectors = by_keyword
     db.commit()
+
+
+def _tags(row: MarketNews) -> list[str]:
+    """Stored sector tags, re-checked against the off-topic rules so that
+    headlines saved before those rules existed are hidden too."""
+    if sectors.off_topic(row.headline):
+        return [sectors.OFF_TOPIC]
+    return row.sectors or sectors.keyword_sectors(row.headline)
 
 
 def _row_out(row: MarketNews) -> dict:
@@ -184,7 +202,7 @@ def _row_out(row: MarketNews) -> dict:
         "url": row.url,
         "publish_date": row.publish_date.isoformat(),
         "language": row.language,
-        "sectors": row.sectors or sectors.keyword_sectors(row.headline),
+        "sectors": _tags(row),
     }
 
 
@@ -194,7 +212,7 @@ def news_by_sector(db: Session, sector: str | None, lang: str = "ar", limit: int
     refresh_world_news(db)
     cutoff = datetime.utcnow() - timedelta(days=MAX_AGE_DAYS)
     rows = db.query(MarketNews).filter(MarketNews.publish_date >= cutoff).order_by(MarketNews.publish_date.desc()).limit(200).all()
-    items = [_row_out(r) for r in rows]
+    items = [i for i in (_row_out(r) for r in rows) if sectors.on_topic(i["sectors"])]
     counts = {key: 0 for key in sectors.SECTOR_KEYS}
     for item in items:
         for key in item["sectors"]:
@@ -230,7 +248,7 @@ def watchlist_sector_news(db: Session, user, lang: str = "ar", per_sector: int =
 
     cutoff = datetime.utcnow() - timedelta(days=MAX_AGE_DAYS)
     rows = db.query(MarketNews).filter(MarketNews.publish_date >= cutoff).order_by(MarketNews.publish_date.desc()).limit(200).all()
-    items = [_row_out(r) for r in rows]
+    items = [i for i in (_row_out(r) for r in rows) if sectors.on_topic(i["sectors"])]
     items.sort(key=lambda i: (i["language"] == lang, i["publish_date"]), reverse=True)
     out = []
     for key, stocks in groups.items():

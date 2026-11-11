@@ -64,7 +64,7 @@ export default function Crises() {
     setState((s) => ({ ...s, loading: true, error: "" }));
     getCrisisRadar(lang, force)
       .then((body) => setState({ loading: false, body, error: body.error || "" }))
-      .catch(() => setState({ loading: false, body: null, error: t("aiError") }))
+      .catch((err) => setState((s) => ({ loading: false, body: s.body, error: err.response?.status === 429 ? t("errLimit") : t("aiError") })))
       .finally(() => { inflight.current = ""; });
   }
 
@@ -101,6 +101,7 @@ export default function Crises() {
         <div>
           <h1 className="text-3xl font-black">{t("crTitle")}</h1>
           <p className="text-basira-cream-dim leading-7 mt-2 max-w-3xl">{t("crIntro")}</p>
+          <p className="text-sm rounded-lg border border-basira-gold/30 bg-basira-gold/10 px-3 py-2 mt-3 inline-block">{t("crDisclaimer")}</p>
         </div>
         {radar && !state.loading && (
           <button onClick={() => load(true)} title={t("aiRegenerate")} aria-label={t("aiRegenerate")}

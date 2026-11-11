@@ -67,3 +67,62 @@ def test_parse_google_news_rss():
     assert items[0]["headline"] == "أرامكو تعلن نتائج الربع الثالث"
     assert items[0]["source"] == "أرقام" and items[0]["language"] == "ar"
     assert items[0]["publish_date"] == datetime(2026, 10, 19, 8, 0)
+
+
+# --- general market articles are kept out of a company's news --------------
+from app.services.news_engine import company_terms, dedupe_rows, general_article
+
+
+def test_company_terms_use_ticker_and_core_name():
+    terms = company_terms("RKLB", "Rocket Lab USA Inc")
+    assert "rklb" in terms and "rocket lab" in terms
+    assert "aramco" in company_terms("2222.SR", "Saudi Aramco", "aramco", "أرامكو")
+    assert company_terms("F", "Ford Motor Company") == ["ford motor"]  # a one-letter ticker is not a search word
+
+
+def test_roundups_and_passing_mentions_are_general():
+    about = company_terms("RKLB", "Rocket Lab USA Inc")
+    assert general_article("5 Space Stocks To Watch This Week", about, 0.9)
+    assert general_article("Wall Street closes higher as tech rallies", about, 0.8)
+    assert general_article("Defense budgets keep rising in Europe", about, 0.55)  # company not named, weak relevance
+    assert not general_article("Defense budgets keep rising in Europe", about, 0.8)  # clearly about it per the provider
+    assert not general_article("Rocket Lab wins a new launch contract", about, 0.55)
+    assert not general_article("Why RKLB stock jumped today", about, None)
+    assert not general_article("Anything at all", None, 0.1)  # no company given: nothing is filtered
+
+
+def test_arabic_roundups_are_general_but_company_news_is_kept():
+    about = company_terms("2222.SR", "Saudi Aramco", "أرامكو", "ارامكو")
+    assert general_article("تاسي يغلق مرتفعاً بتداولات 5 مليارات ريال", about)
+    assert not general_article("أرباح أرامكو ترتفع في الربع الثالث", about)
+    assert not general_article("توزيعات نقدية لأرامكو على المساهمين", about)  # name with an attached prefix
+    assert not general_article("صفقة جديدة في قطاع الطاقة", about)  # unscored and not a round-up: kept
+
+
+def test_select_and_dedupe_drop_general_articles():
+    about = company_terms("RKLB", "Rocket Lab USA Inc")
+    arts = [
+        {"headline": "Rocket Lab launches its 60th Electron", "url": "u1", "publish_date": NOW, "relevance_score": 0.9},
+        {"headline": "3 Stocks To Buy Before 2027", "url": "u2", "publish_date": NOW, "relevance_score": 0.9},
+        {"headline": "Satellite makers face supply delays", "url": "u3", "publish_date": NOW, "relevance_score": 0.6},
+    ]
+    assert [a["url"] for a in select_articles(arts, now=NOW, about=about)] == ["u1"]
+    assert len(select_articles(arts, now=NOW)) == 3  # unchanged without a company
+
+    class Row:
+        def __init__(self, headline, url, relevance):
+            self.headline, self.url, self.relevance_score = headline, url, relevance
+
+    rows = [Row(a["headline"], a["url"], a["relevance_score"]) for a in arts]
+    assert [r.url for r in dedupe_rows(rows, about=about)] == ["u1"]
+
+
+def test_dashboard_reports_key_stats_and_data_age(client, monkeypatch):
+    from tests.test_assets import _register_and_login, _stub_alpha_vantage
+
+    _stub_alpha_vantage(monkeypatch)
+    token = _register_and_login(client, "stats@example.com")
+    body = client.post("/api/assets/AAPL/refresh", headers={"Authorization": f"Bearer {token}"}).json()
+    assert body["price_source"] == "Alpha Vantage"
+    assert body["data_updated_at"]
+    assert set(body["key_stats"]) == {"eps", "pe_ratio", "dividend_per_share", "dividend_yield_pct"}

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core import limits
 from app.database import get_db
 from app.models.user import User
 from app.services.market_service import get_market_brief, news_by_sector, watchlist_sector_news
@@ -17,12 +18,14 @@ def market_brief(
     lang: str = "ar",
     force: bool = False,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """"What is happening in the world" - world/economy headlines explained
     by the AI: the events, what they can mean for markets and sectors, and
     what to watch. Cached; refreshed when new headlines arrive."""
     response.headers["Cache-Control"] = "no-store"
+    if force:
+        limits.check_user_limit(user, "regenerate")
     return get_market_brief(db, lang, force)
 
 
@@ -83,6 +86,8 @@ def sector_study(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     elif group not in GROUPS:
         raise HTTPException(status_code=404, detail="Unknown group")
+    if force:
+        limits.check_user_limit(user, "regenerate")
     return get_study(db, group, lang, force, refresh_data=force and user.is_admin)
 
 
@@ -92,11 +97,13 @@ def crisis_radar(
     lang: str = "ar",
     force: bool = False,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     """Current crises found in the world headlines, the known stocks each
     one can hurt or help (with the reason), what will decide it, and how
     those stocks behaved in the most similar past crisis (calculated from
     their stored price history). Educational; no recommendations."""
     response.headers["Cache-Control"] = "no-store"
+    if force:
+        limits.check_user_limit(user, "regenerate")
     return get_radar(db, lang, force)
