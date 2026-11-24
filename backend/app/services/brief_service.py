@@ -57,7 +57,7 @@ def get_brief(db: Session, asset: Asset, lang: str, force: bool = False) -> dict
     return {"available": True, "brief": brief, "cached": False}
 
 
-def _context(db: Session, asset: Asset, insight: CompanyInsight):
+def _context(db: Session, asset: Asset, insight: CompanyInsight, include_world: bool = True):
     prices = (
         db.query(PriceRecord).filter(PriceRecord.asset_id == asset.id).order_by(PriceRecord.date.desc()).limit(100).all()
     )
@@ -125,11 +125,13 @@ def _context(db: Session, asset: Asset, insight: CompanyInsight):
     }
     from app.services import market_service
 
-    try:
-        market_service.refresh_world_news(db)
-    except Exception:  # noqa: BLE001 - world news is optional context
-        pass
-    world = market_service.latest_world_news(db, prefer="ar" if asset.currency == "SAR" else "en", limit=12)
+    world = []
+    if include_world:
+        try:
+            market_service.refresh_world_news(db)
+        except Exception:  # noqa: BLE001 - world news is optional context
+            pass
+        world = market_service.latest_world_news(db, prefer="ar" if asset.currency == "SAR" else "en", limit=12)
     context, valid_ids = ai_analyst.build_context(company, statement, ratios, valuation, articles, price, world)
 
     sources = {"P": {"type": "profile"}}

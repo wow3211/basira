@@ -23,6 +23,7 @@ DAY = 24 * 60 * 60
 RULES = {
     "refresh": (10, DAY, 0),        # fetching a stock from the data provider
     "regenerate": (5, DAY, 20),     # rewriting an AI text with force=true
+    "chat": (20, DAY, 3),           # questions to the Basira assistant
 }
 LOGIN_MAX, LOGIN_WINDOW = 8, 15 * 60  # failed sign-ins per email
 

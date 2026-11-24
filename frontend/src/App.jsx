@@ -14,6 +14,7 @@ import Watchlist from "./pages/Watchlist";
 import Crises from "./pages/Crises";
 import Advisor from "./pages/Advisor";
 import Investors from "./pages/Investors";
+import ChatAssistant from "./components/ChatAssistant";
 
 export default function App() {
   const { user } = useAuth();
@@ -43,6 +44,7 @@ export default function App() {
       <div className="min-h-screen bg-basira-navy text-basira-cream transition-colors duration-300">
         <Sidebar open={menuOpen} onOpen={() => setMenuOpen(true)} onClose={() => setMenuOpen(false)} />
         <main className="lg:ps-72">{routes}</main>
+        <ChatAssistant />
       </div>
     );
   }

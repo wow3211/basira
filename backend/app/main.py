@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (ensures all models are registered on Base.metadata)
-from app.api.routes import advisor, assets, insights, auth, data_sources, market, users, watchlist
+from app.api.routes import advisor, assets, chat, insights, auth, data_sources, market, users, watchlist
 from app.config import settings, unsafe_settings
 from app.database import Base, engine
 
@@ -47,6 +47,7 @@ app.include_router(watchlist.router)
 app.include_router(market.router)
 app.include_router(advisor.router)
 app.include_router(insights.router)
+app.include_router(chat.router)
 
 
 @app.get("/api/health")
