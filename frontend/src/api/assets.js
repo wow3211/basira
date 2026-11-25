@@ -61,3 +61,9 @@ export async function getHistory(ticker, range = "1y") {
   const { data } = await apiClient.get(`/api/assets/${encodeURIComponent(ticker)}/history`, { params: { range } });
   return data;
 }
+
+// Current price on paid Alpha Vantage plans ({available, quote}); cached on the server for 60 s.
+export async function getQuote(ticker) {
+  const { data } = await apiClient.get(`/api/assets/${encodeURIComponent(ticker)}/quote`);
+  return data;
+}

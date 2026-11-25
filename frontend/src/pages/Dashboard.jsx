@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import PriceHistoryChart from "../components/PriceHistoryChart";
 import FairValueCard from "../components/FairValueCard";
 import ReportCard from "../components/ReportCard";
-import { getAsset, getOrFetchAsset, refreshAsset, resolveSymbol } from "../api/assets";
+import { getAsset, getOrFetchAsset, getQuote, refreshAsset, resolveSymbol } from "../api/assets";
 import { useLang } from "../i18n/LanguageContext";
 import { formatMoney } from "../utils/money";
 import { addToWatchlist, getWatchlist, removeFromWatchlist } from "../api/watchlist";
@@ -85,6 +85,7 @@ export default function Dashboard() {
   const suppressSuggest = useRef(false);
   const inflightSearch = useRef("");
   const [asset, setAsset] = useState(null);
+  const [quote, setQuote] = useState(null); // current price on paid data plans
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -249,6 +250,24 @@ export default function Dashboard() {
     }
   }
 
+  // Current quote (paid Alpha Vantage plans): loaded with the stock and
+  // refreshed every minute while the page is open and visible.
+  const quoteTicker = asset && asset.currency !== "SAR" ? asset.ticker : null;
+  useEffect(() => {
+    setQuote(null);
+    if (!quoteTicker) return undefined;
+    let alive = true;
+    const load = () => {
+      if (document.hidden) return;
+      getQuote(quoteTicker)
+        .then((body) => alive && setQuote(body.available ? body.quote : null))
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [quoteTicker]);
+
   const latestPrice = asset?.prices?.[0];
   const prevPrice = asset?.prices?.[1];
   const dayChange = latestPrice && prevPrice && prevPrice.close_price ? ((latestPrice.close_price - prevPrice.close_price) / prevPrice.close_price) * 100 : null;
@@ -383,18 +402,33 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                {latestPrice && (
+                {(quote || latestPrice) && (
                   <div dir="ltr" className="flex items-baseline gap-3 flex-wrap">
-                    <span className="text-5xl font-black tracking-tight">{formatNumber(latestPrice.close_price)}</span>
+                    <span className="text-5xl font-black tracking-tight">{formatNumber(quote ? quote.price : latestPrice.close_price)}</span>
                     <span className="text-lg text-basira-cream-dim font-semibold">{asset.currency || "USD"}</span>
-                    {dayChange !== null && (
-                      <span className={`text-base font-bold ${dayChange >= 0 ? "text-green-400" : "text-red-400"}`}>
-                        {dayChange >= 0 ? "▲" : "▼"} {Math.abs(dayChange).toFixed(2)}%
-                      </span>
-                    )}
+                    {(quote ? quote.change_pct : dayChange) != null && (() => {
+                      const ch = quote ? quote.change_pct : dayChange;
+                      return (
+                        <span className={`text-base font-bold ${ch >= 0 ? "text-green-400" : "text-red-400"}`}>
+                          {ch >= 0 ? "▲" : "▼"} {Math.abs(ch).toFixed(2)}%
+                        </span>
+                      );
+                    })()}
                   </div>
                 )}
-                {latestPrice && (
+                {quote ? (
+                  <div className="space-y-1 text-xs text-basira-cream-dim">
+                    <p>
+                      <Term id="price">{t(`quoteMode_${quote.mode}`)}</Term>
+                      {quote.mode === "end_of_day" && <>{" "}<b dir="ltr" className="text-basira-cream">{quote.latest_trading_day}</b></>}
+                      {" · "}{t("asOfSource")} {quote.source}
+                      {" · "}{t("quoteUpdated")} <span dir="ltr">{new Date(quote.fetched_at).toLocaleTimeString(lang === "en" ? "en-US" : "ar-SA", { hour: "2-digit", minute: "2-digit" })}</span>
+                    </p>
+                    {latestPrice && (
+                      <p>{t("quoteChartNote", { date: latestPrice.date })}</p>
+                    )}
+                  </div>
+                ) : latestPrice && (
                   <div className="space-y-1 text-xs text-basira-cream-dim">
                     <p>
                       <Term id="price">{t("asOfClose")}</Term>{" "}

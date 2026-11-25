@@ -15,3 +15,7 @@ class WatchlistItemOut(BaseModel):
     latest_close: float | None
     currency: str = "USD"
     latest_price_date: str | None
+    # Current price on paid Alpha Vantage plans (see quote_service), else None.
+    quote_price: float | None = None
+    quote_change_pct: float | None = None
+    quote_mode: str | None = None

@@ -34,12 +34,21 @@ def _recent(key: tuple[str, str], window: int, now: float) -> list[float]:
     return items
 
 
+# With a paid Alpha Vantage plan there is no daily cap to protect.
+PREMIUM_REFRESH_LIMIT = 50
+
+
 def check_user_limit(user, action: str) -> None:
     """Raise 429 when a normal user passed the daily limit or is in the
     cooldown of `action`; otherwise record the use. Admins always pass."""
     if getattr(user, "is_admin", False):
         return
     limit, window, cooldown = RULES[action]
+    if action == "refresh":
+        from app.config import settings
+
+        if settings.alpha_vantage_premium:
+            limit = PREMIUM_REFRESH_LIMIT
     now = time.monotonic()
     with _lock:
         items = _recent((str(user.id), action), window, now)

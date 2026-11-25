@@ -287,6 +287,19 @@ def get_ai_brief(
     return get_brief(db, asset, lang, force)
 
 
+@router.get("/{ticker}/quote")
+def get_current_quote(
+    ticker: str, response: Response, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+):
+    """Current price from Alpha Vantage (paid plans only; cached 60 s and
+    shared by all users). `available=false` when quotes are off."""
+    from app.services import quote_service
+
+    response.headers["Cache-Control"] = "no-store"
+    quote = quote_service.get_quote(db, sahmk_client.canonical_ticker(ticker))
+    return {"available": quote is not None, "quote": quote}
+
+
 _RANGE_DAYS = {"3m": 92, "6m": 183, "1y": 366, "5y": 1827, "max": None}
 
 

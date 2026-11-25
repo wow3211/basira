@@ -35,6 +35,15 @@ def _find_asset(db: Session, ticker: str) -> Asset:
     return asset
 
 
+def _quote_fields(db: Session, ticker: str) -> dict:
+    from app.services import quote_service
+
+    quote = quote_service.get_quote(db, ticker)
+    if not quote:
+        return {}
+    return {"quote_price": quote["price"], "quote_change_pct": quote.get("change_pct"), "quote_mode": quote["mode"]}
+
+
 def _item_out(db: Session, item: WatchlistItem) -> WatchlistItemOut:
     asset = item.asset
     latest = (
@@ -52,6 +61,7 @@ def _item_out(db: Session, item: WatchlistItem) -> WatchlistItemOut:
         latest_close=latest.close_price if latest else None,
         currency=asset.currency,
         latest_price_date=latest.date.isoformat() if latest else None,
+        **_quote_fields(db, asset.ticker),
     )
 
 

@@ -29,11 +29,18 @@ class AlphaVantageError(Exception):
     free tier's rate limit (5 requests/minute, 25/day) being hit."""
 
 
+# Paid plans start at 75 requests/minute, so the gap can be shorter.
+_PREMIUM_SECONDS_BETWEEN_REQUESTS = 0.85
+
+
 def _throttle() -> None:
     global _last_request_at
+    from app.config import settings
+
+    gap = _PREMIUM_SECONDS_BETWEEN_REQUESTS if settings.alpha_vantage_premium else _MIN_SECONDS_BETWEEN_REQUESTS
     elapsed = time.monotonic() - _last_request_at
-    if elapsed < _MIN_SECONDS_BETWEEN_REQUESTS:
-        time.sleep(_MIN_SECONDS_BETWEEN_REQUESTS - elapsed)
+    if elapsed < gap:
+        time.sleep(gap - elapsed)
     _last_request_at = time.monotonic()
 
 
@@ -114,6 +121,33 @@ def get_daily_prices(symbol: str, api_key: str, limit: int = 30) -> list[dict]:
             }
         )
     return records
+
+
+def get_quote(symbol: str, api_key: str, entitlement: str | None = None) -> dict:
+    """Latest quote (GLOBAL_QUOTE). Without `entitlement` it is the close of
+    the last trading day; with "delayed" or "realtime" (paid plans, after the
+    data entitlement is activated) it is a 15-minute delayed or live price."""
+    params = {"function": "GLOBAL_QUOTE", "symbol": symbol}
+    if entitlement:
+        params["entitlement"] = entitlement
+    data = _get(params, api_key)
+    # The block is named "Global Quote", with a suffix on some entitled responses.
+    block = next((v for k, v in data.items() if k.lower().startswith("global quote") and isinstance(v, dict)), None)
+    price = _to_float_or_none((block or {}).get("05. price"))
+    if not block or price is None:
+        raise AlphaVantageError(f"No quote returned for '{symbol}'.")
+    change_pct = (block.get("10. change percent") or "").replace("%", "").strip()
+    return {
+        "price": price,
+        "open": _to_float_or_none(block.get("02. open")),
+        "high": _to_float_or_none(block.get("03. high")),
+        "low": _to_float_or_none(block.get("04. low")),
+        "volume": _to_int(block.get("06. volume")),
+        "latest_trading_day": block.get("07. latest trading day"),
+        "previous_close": _to_float_or_none(block.get("08. previous close")),
+        "change": _to_float_or_none(block.get("09. change")),
+        "change_pct": _to_float_or_none(change_pct),
+    }
 
 
 def get_weekly_history(symbol: str, api_key: str) -> list[dict]:

@@ -45,7 +45,11 @@ def _no_extra_network(monkeypatch):
     from app.core import limits
 
     limits.reset()  # usage limits are kept in memory; start every test clean
+    from app.services import quote_service
+
+    quote_service.clear()
     from app.config import settings
+    monkeypatch.setattr(settings, "alpha_vantage_premium", False)
     from app.services import alpha_vantage_client, news_feed_client, wikidata_client
 
     monkeypatch.setattr(alpha_vantage_client, "get_cash_flow_history", lambda symbol, key, years=4: [])

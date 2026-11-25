@@ -59,9 +59,18 @@ export default function Watchlist() {
                   </div>
                   <div className="shrink-0 text-end">
                     <p className="font-bold" dir="ltr">
-                      {item.latest_close !== null ? formatMoney(item.latest_close, item.currency) : "—"}
+                      {item.quote_price != null
+                        ? formatMoney(item.quote_price, item.currency)
+                        : item.latest_close !== null ? formatMoney(item.latest_close, item.currency) : "—"}
+                      {item.quote_change_pct != null && (
+                        <span className={`ms-2 text-xs ${item.quote_change_pct >= 0 ? "text-green-400" : "text-red-400"}`}>
+                          {item.quote_change_pct >= 0 ? "▲" : "▼"} {Math.abs(item.quote_change_pct).toFixed(2)}%
+                        </span>
+                      )}
                     </p>
-                    {item.latest_price_date && (
+                    {item.quote_mode ? (
+                      <p className="text-[11px] text-basira-cream-dim">{t(`quoteMode_${item.quote_mode}`)}</p>
+                    ) : item.latest_price_date && (
                       <p className="text-[11px] text-basira-cream-dim">{t("asOfClose")} <span dir="ltr">{item.latest_price_date}</span></p>
                     )}
                   </div>
