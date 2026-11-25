@@ -44,11 +44,18 @@ def _find_data_source(db: Session, provider: str = PROVIDER_NAME) -> DataSource 
     """Matches on a normalized name so it doesn't matter whether an admin
     typed "Alpha Vantage", "alpha-vantage" or "AlphaVantage" into the free-text
     provider name field in the Admin panel (UC10) - they all resolve to the
-    same provider our ingestion code knows how to call."""
-    for source in db.query(DataSource).all():
-        if _normalize(source.provider_name) == _normalize(provider):
-            return source
-    return None
+    same provider our ingestion code knows how to call. A longer name that
+    contains the provider ("Alpha Vantage Premium") counts too; when several
+    rows match, the most recently saved key wins."""
+    matches = [s for s in db.query(DataSource).all() if provider_matches(s.provider_name, provider)]
+    if not matches:
+        return None
+    return max(matches, key=lambda s: s.last_validated or datetime.min)
+
+
+def provider_matches(name: str | None, provider: str) -> bool:
+    """True when an admin-typed provider name refers to `provider`."""
+    return _normalize(provider) in _normalize(name or "")
 
 
 def _get_or_create_data_source(

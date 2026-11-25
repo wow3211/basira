@@ -60,3 +60,29 @@ def test_invalid_api_key_rejected(client):
     )
     assert resp.status_code == 400
     assert resp.json()["detail"] == "Invalid API key"
+
+
+def test_longer_provider_name_is_validated_and_the_newest_key_is_used(client, monkeypatch):
+    """An admin may name the key "Alpha Vantage Premium": it must be checked
+    with Alpha Vantage and then used instead of an older "Alpha Vantage" key."""
+    from app.database import get_db
+    from app.main import app
+    from app.services import alpha_vantage_client as av
+    from app.services.asset_ingestion import _resolve_api_key
+    from tests.test_admin_users import _promote_to_admin, _register_and_login
+
+    token = _register_and_login(client, "keys-admin@example.com")
+    _promote_to_admin("keys-admin@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    pinged = []
+    monkeypatch.setattr(av, "ping", lambda key: pinged.append(key) or key != "bad-key")
+
+    assert client.post("/api/admin/data-sources", json={"provider_name": "Alpha Vantage", "api_key": "free-key",
+                                                         "endpoint_url": "https://www.alphavantage.co/query"}, headers=headers).status_code == 201
+    assert client.post("/api/admin/data-sources", json={"provider_name": "Alpha Vantage Premium", "api_key": "bad-key",
+                                                         "endpoint_url": "https://www.alphavantage.co/query"}, headers=headers).status_code == 400
+    assert client.post("/api/admin/data-sources", json={"provider_name": "Alpha Vantage Premium", "api_key": "paid-key",
+                                                         "endpoint_url": "https://www.alphavantage.co/query"}, headers=headers).status_code == 201
+    assert pinged == ["free-key", "bad-key", "paid-key"]
+    db = next(app.dependency_overrides[get_db]())
+    assert _resolve_api_key(db, "") == "paid-key"
