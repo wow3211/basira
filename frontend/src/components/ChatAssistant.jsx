@@ -74,7 +74,7 @@ export default function ChatAssistant() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 end-5 z-40 flex items-center gap-2 ps-4 pe-5 h-12 rounded-full bg-basira-gold text-basira-ink font-black shadow-basira hover:brightness-110"
+          className="print:hidden fixed bottom-5 end-5 z-40 flex items-center gap-2 ps-4 pe-5 h-12 rounded-full bg-basira-gold text-basira-ink font-black shadow-basira hover:brightness-110"
           aria-label={t("chatOpen")}
         >
           <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -88,7 +88,7 @@ export default function ChatAssistant() {
         <section
           role="dialog"
           aria-label={t("chatTitle")}
-          className="fixed z-40 bottom-0 end-0 sm:bottom-5 sm:end-5 w-full sm:w-[400px] h-[85vh] sm:h-[600px] flex flex-col rounded-t-2xl sm:rounded-2xl border border-basira-cream/15 bg-basira-navy-light shadow-basira"
+          className="print:hidden fixed z-40 bottom-0 end-0 sm:bottom-5 sm:end-5 w-full sm:w-[400px] h-[85vh] sm:h-[600px] flex flex-col rounded-t-2xl sm:rounded-2xl border border-basira-cream/15 bg-basira-navy-light shadow-basira"
         >
           <header className="flex items-start justify-between gap-3 px-5 py-4 border-b border-basira-cream/10">
             <div>

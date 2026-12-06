@@ -14,6 +14,7 @@ import Watchlist from "./pages/Watchlist";
 import Crises from "./pages/Crises";
 import Advisor from "./pages/Advisor";
 import Investors from "./pages/Investors";
+import Leaders from "./pages/Leaders";
 import ChatAssistant from "./components/ChatAssistant";
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
       <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
       <Route path="/advisor" element={<ProtectedRoute adminOnly><Advisor /></ProtectedRoute>} />
       <Route path="/investors" element={<ProtectedRoute><Investors /></ProtectedRoute>} />
+      <Route path="/leaders" element={<ProtectedRoute><Leaders /></ProtectedRoute>} />
       <Route path="/crises" element={<ProtectedRoute><Crises /></ProtectedRoute>} />
       <Route path="/watchlist" element={<ProtectedRoute><Watchlist /></ProtectedRoute>} />
       <Route path="/admin" element={<ProtectedRoute adminOnly><Admin /></ProtectedRoute>} />
@@ -43,7 +45,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-basira-navy text-basira-cream transition-colors duration-300">
         <Sidebar open={menuOpen} onOpen={() => setMenuOpen(true)} onClose={() => setMenuOpen(false)} />
-        <main className="lg:ps-72">{routes}</main>
+        <main className="lg:ps-72 print:ps-0">{routes}</main>
         <ChatAssistant />
       </div>
     );

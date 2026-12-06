@@ -8,6 +8,7 @@ from app.models.user import User
 from app.services.market_service import get_market_brief, news_by_sector, watchlist_sector_news
 from app.services.sector_study import GROUPS, custom_key, get_study, list_groups
 from app.services.crisis_radar import get_radar
+from app.services import sector_leaders
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 
@@ -107,3 +108,22 @@ def crisis_radar(
     if force:
         limits.check_user_limit(user, "regenerate")
     return get_radar(db, lang, force)
+
+
+@router.get("/leaders")
+def top_performers(
+    response: Response,
+    period: str = "1y",
+    lang: str = "ar",
+    force: bool = False,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The ten best-performing stocks of each sector in the US market over the
+    chosen period (1m, 3m, ytd or 1y), from Basira's list of about 20 large US
+    companies per sector. Past performance only; not a recommendation.
+    `force` (admin only) rebuilds the data now instead of once a day."""
+    response.headers["Cache-Control"] = "no-store"
+    if force and not user.is_admin:
+        raise HTTPException(status_code=403, detail="Only an admin can rebuild this list.")
+    return sector_leaders.get_leaders(db, period, lang, force)

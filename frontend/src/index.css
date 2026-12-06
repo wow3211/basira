@@ -56,3 +56,30 @@ html[data-theme="light"] .text-red-200{color:#991b1b}
 /* Admin search report: US vs Saudi split (validated for CVD and contrast in each theme). */
 :root, html[data-theme="dark"] { --chart-us: #3A8CC0; --chart-saudi: #B88A2E; --chart-line: #D4AF63; }
 html[data-theme="light"] { --chart-us: #2C7FA8; --chart-saudi: #A9822F; --chart-line: #92702A; }
+
+/* Printing / "Save as PDF" (used by the Top performers page): always the light
+   theme on white paper, no glass effects, and cards that do not split. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html, html[data-theme="dark"], html[data-theme="light"] {
+    --basira-navy: 255 255 255;
+    --basira-navy-light: 255 255 255;
+    --basira-cream: 33 40 66;
+    --basira-cream-dim: 91 91 104;
+    --basira-ink: 255 255 255;
+    --basira-gold: 146 112 40;
+    --glass: #fff;
+    --hairline: rgba(33,40,66,.15);
+    background: #fff !important;
+    color-scheme: light !important; /* the theme switch sets it inline; dark would paint the paper margins black */
+  }
+  body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .basira-glass { backdrop-filter: none; box-shadow: none !important; }
+  .text-green-300 { color: #15803d; }
+  .text-red-300 { color: #b91c1c; }
+  .leaders-card { break-inside: avoid; page-break-inside: avoid; border-radius: 10px; padding: 10px 12px; font-size: 11px; }
+  .leaders-card h2 { font-size: 13px; }
+  .leaders-card td { padding-top: 2px; padding-bottom: 2px; }
+  .leaders-card .leaders-co a { display: block; max-width: 50mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a { text-decoration: none; }
+}

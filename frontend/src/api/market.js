@@ -40,3 +40,10 @@ export async function getCrisisRadar(lang = "ar", force = false) {
   const { data } = await apiClient.get("/api/market/crises", { params: { lang, force }, timeout: 180000 });
   return data;
 }
+
+// Top performers: the ten best stocks of each US sector over `period`
+// (1m, 3m, ytd, 1y). Returns { status, refreshing, progress, sectors, ... }.
+export async function getLeaders(period = "1y", lang = "ar", force = false) {
+  const { data } = await apiClient.get("/api/market/leaders", { params: { period, lang, force } });
+  return data;
+}

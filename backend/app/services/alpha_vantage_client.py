@@ -8,6 +8,7 @@ read and to unit-test with a fake ``httpx`` client.
 
 from __future__ import annotations
 
+import threading
 import time
 from datetime import datetime
 
@@ -22,6 +23,7 @@ BASE_URL = "https://www.alphavantage.co/query"
 # "please spread out your requests" rate-limit response instead of data.
 _MIN_SECONDS_BETWEEN_REQUESTS = 1.2
 _last_request_at = 0.0
+_throttle_lock = threading.Lock()  # the top-performers job runs in a background thread
 
 
 class AlphaVantageError(Exception):
@@ -38,10 +40,11 @@ def _throttle() -> None:
     from app.config import settings
 
     gap = _PREMIUM_SECONDS_BETWEEN_REQUESTS if settings.alpha_vantage_premium else _MIN_SECONDS_BETWEEN_REQUESTS
-    elapsed = time.monotonic() - _last_request_at
-    if elapsed < gap:
-        time.sleep(gap - elapsed)
-    _last_request_at = time.monotonic()
+    with _throttle_lock:
+        elapsed = time.monotonic() - _last_request_at
+        if elapsed < gap:
+            time.sleep(gap - elapsed)
+        _last_request_at = time.monotonic()
 
 
 def _get(params: dict, api_key: str) -> dict:

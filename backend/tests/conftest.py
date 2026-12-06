@@ -48,6 +48,9 @@ def _no_extra_network(monkeypatch):
     from app.services import quote_service
 
     quote_service.clear()
+    from app.services import sector_leaders
+
+    sector_leaders.reset()
     from app.config import settings
     monkeypatch.setattr(settings, "alpha_vantage_premium", False)
     from app.services import alpha_vantage_client, news_feed_client, wikidata_client
